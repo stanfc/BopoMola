@@ -1110,6 +1110,72 @@ pub unsafe extern "C" fn shanjie_engine_unfinished_span(engine: *const ShanjieEn
     })
 }
 
+/// Opt-in vChewing-style basic punctuation shortcuts; default 0. Invalid values leave state unchanged.
+///
+/// # Safety
+/// `engine` is NULL or a live handle; `out` is NULL or valid for one pointer write.
+#[no_mangle]
+pub unsafe extern "C" fn shanjie_engine_set_vchewing_punctuation(
+    engine: *mut ShanjieEngine,
+    enabled: u32,
+    out: *mut *mut ShanjieOutput,
+) -> i32 {
+    let rc = guard(|| {
+        // SAFETY: forwarded caller contract.
+        if !unsafe { clear_out(out) } || engine.is_null() {
+            return SHANJIE_ERR_NULL;
+        }
+        if enabled > 1 {
+            return SHANJIE_ERR_INVALID;
+        }
+        // SAFETY: live handle, single-threaded use (docs/spec/c-abi.md §1).
+        let e = unsafe { &mut (*engine).0 };
+        match e.set_vchewing_punctuation(enabled == 1) {
+            // SAFETY: `out` checked non-NULL above.
+            Ok(o) => unsafe { emit(o, out) },
+            Err(_) => SHANJIE_ERR_INTERNAL,
+        }
+    });
+    if rc == SHANJIE_ERR_INTERNAL {
+        // SAFETY: forwarded caller contract.
+        unsafe { discard(engine) };
+    }
+    rc
+}
+
+/// Opt-in candidate spans starting to the right of the cursor; default 0. Invalid values leave state unchanged.
+///
+/// # Safety
+/// `engine` is NULL or a live handle; `out` is NULL or valid for one pointer write.
+#[no_mangle]
+pub unsafe extern "C" fn shanjie_engine_set_candidate_forward(
+    engine: *mut ShanjieEngine,
+    enabled: u32,
+    out: *mut *mut ShanjieOutput,
+) -> i32 {
+    let rc = guard(|| {
+        // SAFETY: forwarded caller contract.
+        if !unsafe { clear_out(out) } || engine.is_null() {
+            return SHANJIE_ERR_NULL;
+        }
+        if enabled > 1 {
+            return SHANJIE_ERR_INVALID;
+        }
+        // SAFETY: live handle, single-threaded use (docs/spec/c-abi.md §1).
+        let e = unsafe { &mut (*engine).0 };
+        match e.set_candidate_forward(enabled == 1) {
+            // SAFETY: `out` checked non-NULL above.
+            Ok(o) => unsafe { emit(o, out) },
+            Err(_) => SHANJIE_ERR_INTERNAL,
+        }
+    });
+    if rc == SHANJIE_ERR_INTERNAL {
+        // SAFETY: forwarded caller contract.
+        unsafe { discard(engine) };
+    }
+    rc
+}
+
 /// Fuzzy input (docs/spec/decoder.md §6.2): `flags` bits 0-3 are the sound pairs, bit 4 the adjacent-key slips; any
 /// other bit is 2 with the state unchanged. Codes and snapshot as `shanjie_engine_set_english`.
 ///
@@ -3029,6 +3095,20 @@ mod tests {
         }
         let dir = tiny_dir("english", "ㄒㄧㄣ 鑫 -1.0\nㄋㄠ 鬧 -1.0\n".as_bytes());
         let e = new_engine(&dir, 0);
+        // Additive opt-in settings have the same ownership and validation contract.
+        for setter in [shanjie_engine_set_vchewing_punctuation, shanjie_engine_set_candidate_forward] {
+            let mut o = sentinel();
+            assert!(unsafe { setter(ptr::null_mut(), 1, &mut o) } == 1 && o.is_null());
+            assert!(unsafe { setter(e, 1, ptr::null_mut()) } == 1);
+            for v in [2, u32::MAX] {
+                o = sentinel();
+                assert!(unsafe { setter(e, v, &mut o) } == 2 && o.is_null());
+            }
+            for v in [1, 0] {
+                assert!(unsafe { setter(e, v, &mut o) } == 0 && !o.is_null());
+                unsafe { shanjie_output_free(o) };
+            }
+        }
         // set_english codes, like set_abbreviation.
         let mut o: *mut ShanjieOutput = sentinel();
         assert!(unsafe { shanjie_engine_set_english_raw_preedit(ptr::null_mut(), 1, &mut o) } == 1 && o.is_null());

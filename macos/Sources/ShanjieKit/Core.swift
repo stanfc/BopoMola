@@ -286,6 +286,16 @@ final class CoreEngine {
         return (Int(start), Int(length))
     }
 
+    func setVchewingPunctuation(_ on: Bool) -> CoreResult {
+        var out: UnsafeMutablePointer<ShanjieOutput>?
+        return Self.take(shanjie_engine_set_vchewing_punctuation(handle, on ? 1 : 0, &out), out)
+    }
+
+    func setCandidateForward(_ on: Bool) -> CoreResult {
+        var out: UnsafeMutablePointer<ShanjieOutput>?
+        return Self.take(shanjie_engine_set_candidate_forward(handle, on ? 1 : 0, &out), out)
+    }
+
     /// Display unfinished syllables as raw keys without changing arbitration (docs/spec/english-mixed.md §17).
     func setEnglishRawPreedit(_ on: Bool) -> CoreResult {
         var out: UnsafeMutablePointer<ShanjieOutput>?

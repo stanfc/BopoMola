@@ -180,6 +180,8 @@
 | `set_candidate_length_cap` | 0 |
 | `set_english` | 0 |
 | `set_english_raw_preedit` | 0（未完成音節顯示原始按鍵；不改判定） |
+| `set_vchewing_punctuation` | 0（基本唯音標點快捷鍵） |
+| `set_candidate_forward` | 0（右側選字） |
 | `set_english_overwrite` | 1 |
 | `set_english_key_order` | 1 |
 | `set_english_reversal_guard` | 1 |

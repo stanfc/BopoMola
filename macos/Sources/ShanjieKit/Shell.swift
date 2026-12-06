@@ -151,6 +151,23 @@ public final class MemoryLayoutStore: LayoutStore {
     }
 }
 
+/// Optional typing behaviors are stored independently; absent values keep all legacy behavior.
+@MainActor
+public protocol TypingBehaviorStore: AnyObject {
+    var vchewingPunctuation: Bool? { get set }
+    var candidateForward: Bool? { get set }
+}
+
+@MainActor
+public final class MemoryTypingBehaviorStore: TypingBehaviorStore {
+    public var vchewingPunctuation: Bool?
+    public var candidateForward: Bool?
+    public init(vchewingPunctuation: Bool? = nil, candidateForward: Bool? = nil) {
+        self.vchewingPunctuation = vchewingPunctuation
+        self.candidateForward = candidateForward
+    }
+}
+
 /// Where the "avoid ranking sensitive words first" switch is kept (docs/spec/decoder.md §2.4):
 /// `nil` means never chosen, which is on. The app keeps it in its own UserDefaults; ShanjieKit
 /// and the tests only have the in-memory store, so a test can never write the real preference.
@@ -686,6 +703,9 @@ public final class Shell {
     /// cjk-spacing: space between Han and ASCII letters or digits in the text the shell commits (default off).
     private(set) var spacingOn = false
     private let englishStore: EnglishStore
+    private let typingBehaviorStore: TypingBehaviorStore
+    private(set) var vchewingPunctuationOn = false
+    private(set) var candidateForwardOn = false
     /// zhen-mixed: the experimental English window (default on since docs/spec/english-mixed.md §1.1, §11; absent in the store is on, a saved off stays off); sent to every engine `build()` makes. Unlike the abbreviation
     /// switch it ships (the app shows it).
     private(set) var englishOn = false
@@ -1159,7 +1179,8 @@ public final class Shell {
                 flagsCounter: @escaping () -> UInt32 = { 0 },
                 halfPunctStore: HalfPunctStore = MemoryHalfPunctStore(),
                 predictionAsyncStore: PredictionAsyncStore = MemoryPredictionAsyncStore(),
-                predRunner: PredRunner = QueuePredRunner()) {
+                predRunner: PredRunner = QueuePredRunner(),
+                typingBehaviorStore: TypingBehaviorStore = MemoryTypingBehaviorStore()) {
         self.resources = resources
         self.predictionAsyncStore = predictionAsyncStore
         self.predRunner = predRunner
@@ -1200,6 +1221,9 @@ public final class Shell {
         abbreviationOn = showsAbbreviation && abbreviationStore.abbreviation == true
         self.spacingStore = spacingStore
         spacingOn = spacingStore.spacing == true
+        self.typingBehaviorStore = typingBehaviorStore
+        vchewingPunctuationOn = typingBehaviorStore.vchewingPunctuation ?? false
+        candidateForwardOn = typingBehaviorStore.candidateForward ?? false
         self.englishStore = englishStore
         englishRawPreeditOn = englishStore.englishRawPreedit ?? false
         englishOn = englishStore.english ?? true // docs/spec/english-mixed.md §1.1, §11: on unless the person turned it off (a saved value wins)
@@ -1296,6 +1320,14 @@ public final class Shell {
 
     func applyAbbreviation(_ on: Bool) {
         if let o = owner { o.applyAbbreviation(on) } else { dropOnFailure(setAbbreviation(on)) }
+    }
+
+    func applyVchewingPunctuation(_ on: Bool) {
+        if let o = owner { o.applyVchewingPunctuation(on) } else { dropOnFailure(setVchewingPunctuation(on)) }
+    }
+
+    func applyCandidateForward(_ on: Bool) {
+        if let o = owner { o.applyCandidateForward(on) } else { dropOnFailure(setCandidateForward(on)) }
     }
 
     func applyEnglishRawPreedit(_ on: Bool) {
@@ -1446,6 +1478,20 @@ public final class Shell {
         abbreviationStore.abbreviation = on
         defer { changed() }
         return engine?.setAbbreviation(on)
+    }
+
+    func setVchewingPunctuation(_ on: Bool) -> CoreResult? {
+        vchewingPunctuationOn = on
+        typingBehaviorStore.vchewingPunctuation = on
+        defer { changed() }
+        return engine?.setVchewingPunctuation(on)
+    }
+
+    func setCandidateForward(_ on: Bool) -> CoreResult? {
+        candidateForwardOn = on
+        typingBehaviorStore.candidateForward = on
+        defer { changed() }
+        return engine?.setCandidateForward(on)
     }
 
     /// Display-only preference; update the current owner without settling the composition.
@@ -1893,6 +1939,12 @@ public final class Shell {
         // And the English mixing switch, every time: a rebuilt engine (layout, word pack) starts with the core's default, off.
         if case .failed(let c) = e.setEnglish(englishOn) {
             Log.shell.error("shanjie_engine_set_english failed, code \(c)")
+        }
+        if case .failed(let c) = e.setVchewingPunctuation(vchewingPunctuationOn) {
+            Log.shell.error("shanjie_engine_set_vchewing_punctuation failed, code \(c)")
+        }
+        if case .failed(let c) = e.setCandidateForward(candidateForwardOn) {
+            Log.shell.error("shanjie_engine_set_candidate_forward failed, code \(c)")
         }
         if case .failed(let c) = e.setEnglishRawPreedit(englishRawPreeditOn) {
             Log.shell.error("shanjie_engine_set_english_raw_preedit failed, code \(c)")
@@ -2432,6 +2484,22 @@ public final class Session {
     /// The menu's prediction switch: the snapshot is shown, if this session owns the composition.
     func applyPrediction(_ on: Bool) {
         switch shell.setPrediction(on) {
+        case .ok(let o)? where shell.owner === self: apply(o)
+        case .failed(let c)?: _ = fail(c)
+        default: break
+        }
+    }
+
+    func applyVchewingPunctuation(_ on: Bool) {
+        switch shell.setVchewingPunctuation(on) {
+        case .ok(let o)? where shell.owner === self: apply(o)
+        case .failed(let c)?: _ = fail(c)
+        default: break
+        }
+    }
+
+    func applyCandidateForward(_ on: Bool) {
+        switch shell.setCandidateForward(on) {
         case .ok(let o)? where shell.owner === self: apply(o)
         case .failed(let c)?: _ = fail(c)
         default: break

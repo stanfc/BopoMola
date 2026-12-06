@@ -15,6 +15,7 @@ use crate::digits::DigitTable;
 use crate::english_next::EnglishTable;
 use crate::mixed::MixedTable;
 mod auto_english;
+mod typing_options;
 pub use auto_english::AutoEvent;
 use crate::english_auto::{AutoTable, Params as AutoParams};
 mod digit_layer;
@@ -1255,6 +1256,9 @@ pub struct Engine {
     english: bool,
     /// Show an unfinished syllable's raw key record (default off); parsing and key dispatch are unchanged.
     english_raw_preedit: bool,
+    /// Opt-in typing options (docs/spec/keys-and-composition.md §11); independent of English mixing and the Windows key scheme.
+    vchewing_punctuation: bool,
+    candidate_forward: bool,
     /// docs/spec/english-mixed.md §2, §3.1: the keycap that put the symbol now in each column of the unfinished syllable, with its arrival rank
     /// (zhen-reapply: with the reversal guard on a key can go into a column before a filled one, so every English text reads the keys in
     /// the order typed, not the column order; a key that replaces a column's key is the newest). Recorded only where `shadow_on`, so it
@@ -2045,6 +2049,8 @@ impl Engine {
             rerank_job: None,
             english: false,
             english_raw_preedit: false,
+            vchewing_punctuation: false,
+            candidate_forward: false,
             shadow_key: [None; 3],
             typed: String::new(),
             english_overwrite: true,
@@ -5046,7 +5052,8 @@ impl Engine {
                 (cursor_utf16.saturating_sub(drun_utf16), drun_utf16)
             } else if !self.syls.is_empty() {
                 // 6. Decoded segment from `path` (LM) or `unigram_spans` (no LM)
-                let target = if self.cursor == 0 { 0 } else { (self.cursor - 1).min(self.syls.len() - 1) };
+                let target = if self.candidate_forward { self.cursor.min(self.syls.len() - 1) }
+                    else if self.cursor == 0 { 0 } else { (self.cursor - 1).min(self.syls.len() - 1) };
                 let found = if self.lm.is_some() {
                     let mut pos = 0;
                     let mut hit = None;
@@ -5606,6 +5613,11 @@ impl Engine {
             return self.handled();
         }
         let ctrl_bs = !ms && is_char && k.ch == '\\' && m == MOD_CONTROL;
+        if self.vchewing_punctuation && !ms && !self.ascii {
+            if let Some(p) = self.vchewing_punctuation_key(k) {
+                return self.insert_vchewing_punctuation(p);
+            }
+        }
         // Key scheme 1, rule 1m (docs/spec/keys-and-composition.md §4.1.1, step 3): the 6 measured Microsoft Bopomofo
         // Ctrl+<symbol> keys put a full-width mark into the composition, an exception to rule 1 (any unfinished syllable
         // goes, including `drun_is_s1()`, and an open window closes); Ctrl+\ and all other Ctrl+<key> pass through.
@@ -6580,6 +6592,10 @@ impl Engine {
     ///
     /// docs/spec/prediction.md §5: `rows` is the prediction row shown before this key; the lexicon window lists its items first.
     fn open_candidates_with_anchor(&mut self, rows: Vec<Pred>, anchor_start: Option<usize>, max_l_cap: Option<usize>) {
+        let forward = self.candidate_forward_applies();
+        let anchor_start = anchor_start.or_else(|| forward.then(|| self.ms_down_anchor()).flatten());
+        // Completed-text rows describe the text to the left; unfinished readings keep their completion rows.
+        let rows = if forward { Vec::new() } else { rows };
         let a = self.cursor;
         let avail = self.avail_for(anchor_start);
         let mut list = Vec::new();
@@ -6662,6 +6678,11 @@ impl Engine {
         self.open_with_rows_for(rows, anchor_start, max_l_cap);
     }
 
+    fn candidate_forward_applies(&self) -> bool {
+        self.candidate_forward && self.pend.iter().all(Option::is_none) && self.pend_prev.is_empty()
+            && self.pend_tone.is_none() && self.run.is_empty() && self.drun.is_none()
+    }
+
     fn ms_down_anchor(&self) -> Option<usize> {
         if self.syls.is_empty() {
             None
@@ -6710,7 +6731,7 @@ impl Engine {
         let mixed = self.mixed_item();
         // docs/spec/english-mixed.md §4.3: the English word a split took apart follows it (or is first), told apart like the mixed word.
         let whole = self.whole_item();
-        let mut rows = if mixed.is_some() || whole.is_some() { Vec::new() } else { rows };
+        let mut rows = if self.candidate_forward_applies() || mixed.is_some() || whole.is_some() { Vec::new() } else { rows };
         let mut seen: HashSet<String> = rows.iter().map(|p| p.word.clone()).collect();
         let mut list: Vec<(String, usize)> = rows.iter().map(|p| (p.word.clone(), p.reading.len())).collect();
         list.extend(mixed.clone());
@@ -6769,7 +6790,7 @@ impl Engine {
     /// typed are looked up.
     fn mixed_item(&self) -> Option<(String, usize)> {
         let (a, k) = (self.cursor, self.avail());
-        if a != self.syls.len() || k == 0 || a <= k || self.pend.iter().any(Option::is_some) {
+        if self.candidate_forward || a != self.syls.len() || k == 0 || a <= k || self.pend.iter().any(Option::is_some) {
             return None;
         }
         let english = english_of(&self.syls[a - k - 1])?;
@@ -6780,7 +6801,7 @@ impl Engine {
     /// closing key made of an English word: that word in its writing, and its length (the token and the syllable).
     fn whole_item(&self) -> Option<(String, usize)> {
         let a = self.cursor;
-        if a != self.syls.len() || a < 2 || self.pend.iter().any(Option::is_some) {
+        if self.candidate_forward || a != self.syls.len() || a < 2 || self.pend.iter().any(Option::is_some) {
             return None;
         }
         let (keys, syl) = self.fixed.iter().find(|f| f.start == a - 2 && f.end == a - 1)?.whole.as_ref()?;

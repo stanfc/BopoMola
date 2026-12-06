@@ -337,6 +337,9 @@ struct SettingsPageForm: View {
                         Text("倚天").tag(InputMode.eten)
                     }
                     // docs/spec/keys-and-composition.md §8.1: a native Picker; the next key follows it.
+                    Toggle("唯音風格標點快捷鍵", isOn: Binding(get: { model.vchewingPunctuation }, set: { model.setVchewingPunctuation($0) }))
+                    Text("Ctrl＋逗號：，　Ctrl＋句號：。　Ctrl＋單引號：、　Ctrl＋分號：；　Ctrl＋斜線：？。一般注音狀態的單引號與反斜線也可輸入頓號。")
+                        .font(.caption).foregroundStyle(.secondary)
                     Picker(MenuEntry.Text.punctLayout, selection: Binding(get: { model.punctLayout }, set: { model.setPunctLayout($0) })) {
                         Text(MenuEntry.Text.punctLayoutApple).tag(PunctLayout.apple)
                         Text(MenuEntry.Text.punctLayoutMcbopomofo).tag(PunctLayout.mcbopomofo)
@@ -521,6 +524,12 @@ struct SettingsPageForm: View {
             case .appearance:
                 Section("外觀") {
                     // Before the glass tint (docs/spec/macos-shell.md §8.6.1). A candidate window already open keeps its orientation, so the next one uses the new setting. (The core also turns a prediction row on screen, but a click in this window is inferred, not measured, to commit the composition and hide the panel first.)
+                    Picker("選字位置", selection: Binding(get: { model.candidateForward }, set: { model.setCandidateForward($0) })) {
+                        Text("游標左側（原有行為）").tag(false)
+                        Text("游標右側（Windows 風格）").tag(true)
+                    }
+                    Text("選右側時，你｜好 會選「好」；游標在句尾時選最後一字。")
+                        .font(.caption).foregroundStyle(.secondary)
                     Picker("候選窗方向", selection: Binding(get: { model.candidateVertical }, set: { model.setCandidateVertical($0) })) {
                         Text("橫排").tag(false)
                         Text("直排").tag(true)

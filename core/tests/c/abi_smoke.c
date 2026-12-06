@@ -478,6 +478,23 @@ static int run_english(const char *dir) {
   CHECK(1044, shanjie_engine_set_english_raw_preedit(e, 0, &o) == 0 && o != 0);
   shanjie_output_free(o);
   {
+    int32_t (*setters[])(ShanjieEngine *, uint32_t, ShanjieOutput **) = {
+      shanjie_engine_set_vchewing_punctuation,
+      shanjie_engine_set_candidate_forward
+    };
+    for (uint32_t i = 0; i < sizeof(setters) / sizeof(setters[0]); ++i) {
+      o = &dummy;
+      CHECK(1045, setters[i](0, 1, &o) == 1 && o == 0);
+      CHECK(1046, setters[i](e, 1, 0) == 1);
+      o = &dummy;
+      CHECK(1047, setters[i](e, 2, &o) == 2 && o == 0);
+      CHECK(1048, setters[i](e, 1, &o) == 0 && o != 0);
+      shanjie_output_free(o);
+      CHECK(1049, setters[i](e, 0, &o) == 0 && o != 0);
+      shanjie_output_free(o);
+    }
+  }
+  {
     uint32_t start = 42, len = 42;
     CHECK(1060, shanjie_engine_unfinished_span(e, &start, &len) == 0 && start == 0 && len == 0);
     CHECK(1061, shanjie_engine_unfinished_span(0, &start, &len) == 1 && start == 0 && len == 0);

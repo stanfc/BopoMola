@@ -388,6 +388,14 @@ int32_t shanjie_engine_set_english_overwrite(ShanjieEngine *engine, uint32_t ena
 // Returns a snapshot without committing or resetting composition. Codes as set_english_overwrite; invalid values leave state unchanged.
 int32_t shanjie_engine_set_english_raw_preedit(ShanjieEngine *engine, uint32_t enabled, ShanjieOutput **out);
 
+// Basic vChewing punctuation keys (default 0): Ctrl+, ，; Ctrl+. 。; Ctrl+; ；; Ctrl+' 、; Ctrl+/ ？.
+// Plain ' and backslash type 、 when not a phonetic key and no ASCII run is open. ASCII mode is unchanged.
+int32_t shanjie_engine_set_vchewing_punctuation(ShanjieEngine *engine, uint32_t enabled, ShanjieOutput **out);
+// Candidate direction (default 0): 0 ends at the cursor; 1 starts at the cursor (last unit at the end).
+// Changing it closes an existing candidate window without choosing. Both setters accept 0 or 1 only.
+// Codes and snapshot ownership are as set_english_raw_preedit; settings survive reset.
+int32_t shanjie_engine_set_candidate_forward(ShanjieEngine *engine, uint32_t enabled, ShanjieOutput **out);
+
 // fuzzy input (docs/spec/decoder.md §6): set_fuzzy flags are bits 0-3 the four sound pairs (ㄣ/ㄥ, ㄓ/ㄗ, ㄔ/ㄘ, ㄕ/ㄙ, in that order)
 //   bit 4 the adjacent-key slips and bit 5 the one-symbol slips (docs/spec/decoder.md §6); any other bit returns 2 with the state unchanged. Default 0 at engine creation, and 0 changes
 //   nothing. The codes and the snapshot (handled 1, commit "") are those of set_english; the composition is recomputed, so the

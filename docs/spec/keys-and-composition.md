@@ -569,3 +569,36 @@ Option 表（規則 1o；修飾鍵恰為 Option，或 Option 加 Shift）：
 - 單按 Shift 的 `SHIFT_TAP_MAX` 是推論值；按住一側 Shift、單按另一側會切換。
 - 等候重排不提升佇列優先權，負載高時 Enter 可能逾時而送出 n-gram 的字。
 - 單鍵延遲依機器和負載而變；§5.4 的數字是低負載下的量測。
+
+## 11. 可選的唯音標點與右側選字
+
+這兩項與中英混打策略獨立，核心與 macOS 預設都關閉；原按鍵習慣、標點排列與候選方向在關閉時不變。
+
+### 11.1 唯音風格基本標點
+
+`set_vchewing_punctuation`／C ABI `shanjie_engine_set_vchewing_punctuation`，macOS 布林鍵 `vchewingPunctuation`。按鍵習慣 0、非 ASCII 狀態生效，在修飾鍵直通與半形符號覆寫之前處理：
+
+| 鍵 | 輸出 |
+|---|---|
+| Ctrl+, | ， |
+| Ctrl+. | 。 |
+| Ctrl+; | ； |
+| Ctrl+' | 、 |
+| Ctrl+/ | ？ |
+| 單按 ' 或反斜線 | 、（只在該鍵不是目前排列的注音鍵、且沒有開著的英文段時） |
+
+只接受表中的精確修飾鍵組合，不攔 Command／Option／Caps Lock 組合。英文段先保留成原文 token，數字串先依原規則收尾，再把標點插在組字區；不因 Ctrl 標點丟失前面的英文。沒有英文段的未完成注音照原 `insert_punct` 規則清掉。標點選字仍查善解原表，不引入唯音語料。
+
+行為參考為唯音研究版本 `d10eccf2` 的 `Shared/Resources/data-punctuations.txt` 中基本 Ctrl 與原文頓號鍵，以及 `InputHandler_CoreProtocol.punctuationQueryStrings`。此選項不宣稱涵蓋唯音所有 Alt、成對標點或拼音排列規則。
+
+### 11.2 游標右側選字
+
+`set_candidate_forward`／C ABI `shanjie_engine_set_candidate_forward`，macOS 布林鍵 `candidateForward`。設定頁「選字位置」可選「游標左側（原有行為）」或「游標右側（Windows 風格）」；與「候選窗方向」的橫排／直排不同，也不必切換 `key_scheme`。
+
+- 開啟：候選從游標所在單位往右取讀音；句尾退到最後一個單位。例如 `你｜好` 的 ↓ 列「好」的候選；`你好｜` 也從「好」開始。
+- 關閉：原本以游標為終點的候選範圍，句首例外照舊。
+- 已完成文字的右側範圍不混入描述左側前文的預測列。未完成音節則保留原本的預測列與候選套用範圍，不套右側錨點；例如 `喝一杯ㄋ` 的 ↓ 仍可列出並選取「奶茶」等補全，背景計算尚未完成時亦同。沿用既有 `anchor_start`、候選跨度、固定詞與學習流程，完成文字的選取確認後游標移到選中跨度的結尾。
+- 切換選字位置時關掉已開候選窗、不選字，避免把上一個方向的候選套到新跨度。
+- 已確認的英文 token 仍可選大小寫；跨越游標左側英文與中文的混合詞／拆詞還原候選不加入右側清單。尚未完成音節的 ↓ 規則仍走原有流程。
+
+驗證：C ABI 設定回傳碼與 `TypingBehaviorShellTests`；Ctrl 標點的回歸案例在 `engine_predict.rs` 的 `review_regression_ctrl_punctuation_leaves_the_entered_row`，右側未完成音節的回歸案例在 `engine_predict.rs` 與 `engine_pred_async.rs`。

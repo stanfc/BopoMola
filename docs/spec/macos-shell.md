@@ -613,3 +613,9 @@ IMK 對每個 client 各建一個 controller，但引擎只有一個。殼用 `w
 
 實機（VM）：三種設定（背景、同步、預測列關）交錯的延遲與零閃驗收，讀 §14.5 的紀錄。
 
+
+## 15. 可選打字習慣
+
+`TypingBehaviorStore` 將 `vchewingPunctuation`、`candidateForward` 兩個獨立的可選布林偏好交給 Shell，未存值一律關閉。App 使用 `DefaultsTypingBehaviorStore`，測試使用 `MemoryTypingBehaviorStore`，不更動真實偏好。設定頁透過擁有者 Session 套用核心快照；同步建立與背景詞包引擎換上時都由 `setUp` 重送設定。
+
+詳細契約見 `keys-and-composition.md` §11。整合案例在 `TypingBehaviorShellTests`。
