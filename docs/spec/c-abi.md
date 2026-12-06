@@ -2,6 +2,8 @@
 
 這份寫的是現在的行為。
 
+`shanjie_engine_unfinished_span` 唯讀查詢未完成注音在目前畫面上的 UTF-16 `(start, len)`，包含原始按鍵顯示，英文段除外；沒有未完成注音時兩者皆 0。任一參數為 NULL 回 1，非 NULL 的輸出在錯誤時歸零。不轉移記憶體所有權、不重新解碼、不改預測或重排工作；macOS 的瀏覽器首音節規則使用此範圍計數（`prediction.md` §9.2）。
+
 範圍：核心（`core`）對殼的 C 介面怎麼演進、怎麼回報錯誤、記憶體歸誰、哪些呼叫順序與預設值是約定。宣告和每個函式的語意以 `core/include/shanjie.h` 為準（標頭註解就是函式參考），實作在 `core/src/ffi.rs`；這份不重抄函式清單，只寫版本、回傳碼、所有權與相容規則。按鍵規則見 `docs/spec/keys-and-composition.md`，隱私規則 R2 的全文見 `docs/spec/privacy.md`，殼怎麼呼叫見 `docs/spec/macos-shell.md`，Windows 的使用方式見 `docs/spec/windows-tip.md`。
 
 ## 1. 來源與優先順序
@@ -52,7 +54,7 @@
 ### 3.2 `ShanjieOutput`
 
 - `handled`：1 = 引擎處理了，殼不再把按鍵交給 App；0 = 直通：先插入 `commit`，再放行按鍵。
-- `commit`、`preedit`：UTF-8，永遠不是 NULL，可以是空字串。`commit` 是要立刻插入的文字；`preedit` 是組字區顯示（未完成音節的注音插在游標處）。任何一個字串含 NUL 而建不出 C 字串時，整次呼叫回 4。
+- `commit`、`preedit`：UTF-8，永遠不是 NULL，可以是空字串。`commit` 是要立刻插入的文字；`preedit` 是組字區顯示（未完成音節的注音或原始按鍵顯示插在游標處；見 `english-mixed.md`）。任何一個字串含 NUL 而建不出 C 字串時，整次呼叫回 4。
 - `cursor_utf16`：游標在 `preedit` 裡的位置，單位是 UTF-16 code unit（給 `NSRange` 用），在未完成音節之後。
 - `candidate_count`／`candidates`：這次輸出的候選數與陣列（收合時是目前這一頁 0–9 個，展開時是可見的排，直排時是可見的列，預測列最多 9 個）；數量為 0 時 `candidates` 是 NULL。
 - `candidate_selected`：在這次輸出的 `candidates` 裡的位置；沒開候選時為 −1。−1 而 `candidate_count` > 0 是未進入的預測列（不顯示選取）。
@@ -177,6 +179,7 @@
 | `set_abbreviation` | 0 |
 | `set_candidate_length_cap` | 0 |
 | `set_english` | 0 |
+| `set_english_raw_preedit` | 0（未完成音節顯示原始按鍵；不改判定） |
 | `set_english_overwrite` | 1 |
 | `set_english_key_order` | 1 |
 | `set_english_reversal_guard` | 1 |

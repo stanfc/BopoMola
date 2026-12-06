@@ -127,6 +127,11 @@ typedef struct {
 } ShanjieOutput;
 typedef struct ShanjieEngine ShanjieEngine;
 
+// Read-only UTF-16 range of the displayed unfinished Zhuyin syllable(s), including raw-key display.
+// Both outputs are 0 without unfinished Zhuyin (an open English run is excluded).
+// Returns 1 for any NULL argument; non-NULL outputs are zeroed on error. No ownership transfer, decode or job invalidation.
+int32_t shanjie_engine_unfinished_span(const ShanjieEngine *engine, uint32_t *start, uint32_t *len);
+
 int32_t shanjie_engine_new(const char *data_dir, uint32_t layout, ShanjieEngine **out); // layout 0 standard, 1 ETen
 #define SHANJIE_PACK_ACG 1u     // bit0 of the packs mask below
 #define SHANJIE_PACK_QUOTES 2u  // bit1: the classic quote pack (docs/spec/lexicon-and-packs.md §7.2, §4.1, §4.2)
@@ -376,6 +381,13 @@ int32_t shanjie_engine_set_english(ShanjieEngine *engine, uint32_t enabled, Shan
 //   set_english): `o k` is `ok`. With 0 the key replaces the symbol, as it always did. Nothing is open that the switch could close
 //   (an English run is text), so the snapshot is the output before the call. Call it after every engine creation, like set_english.
 int32_t shanjie_engine_set_english_overwrite(ShanjieEngine *engine, uint32_t enabled, ShanjieOutput **out); // 0 or 1; returns a snapshot
+
+// Display unfinished syllables as raw keys while English mixing is active (standard layout, abbreviation off).
+// Default 0. Parsing, candidate selection and editing rules are unchanged; Enter and reset(Commit) send what is shown.
+// Esc-restored Zhuyin and a key record at its length limit retain Zhuyin display (docs/spec/english-mixed.md §17).
+// Returns a snapshot without committing or resetting composition. Codes as set_english_overwrite; invalid values leave state unchanged.
+int32_t shanjie_engine_set_english_raw_preedit(ShanjieEngine *engine, uint32_t enabled, ShanjieOutput **out);
+
 // fuzzy input (docs/spec/decoder.md §6): set_fuzzy flags are bits 0-3 the four sound pairs (ㄣ/ㄥ, ㄓ/ㄗ, ㄔ/ㄘ, ㄕ/ㄙ, in that order)
 //   bit 4 the adjacent-key slips and bit 5 the one-symbol slips (docs/spec/decoder.md §6); any other bit returns 2 with the state unchanged. Default 0 at engine creation, and 0 changes
 //   nothing. The codes and the snapshot (handled 1, commit "") are those of set_english; the composition is recomputed, so the
