@@ -443,6 +443,28 @@ fn after_a_cup_the_row_has_milk_tea() {
 }
 
 #[test]
+fn review_regression_right_side_selection_preserves_unfinished_syllable_candidates() {
+    for in_composition in [false, true] {
+        let mut e = engine();
+        e.set_candidate_forward(true).unwrap();
+        let before = if in_composition {
+            e.set_left_context("我想");
+            typ(&mut e, &["ㄏㄜ", "ㄧ", "ㄅㄟ"], "ㄋ")
+        } else {
+            e.set_left_context("我想喝一杯");
+            typ(&mut e, &[], "ㄋ")
+        };
+        assert!(before.candidates.iter().any(|w| w == "奶茶"), "premise: the pending syllable has a completion");
+        let down = e.key(kind(KeyKind::Down)).unwrap();
+        assert!(down.candidates == before.candidates, "Down must keep the unfinished reading's prediction rows");
+        let index = down.candidates.iter().position(|w| w == "奶茶").unwrap();
+        let chosen = e.pick(index).unwrap().unwrap();
+        assert!(chosen.preedit == if in_composition { "喝一杯奶茶" } else { "奶茶" });
+        assert!(chosen.commit.is_empty() && e.pending_units().is_empty());
+    }
+}
+
+#[test]
 fn no_compatible_candidate_means_no_row() {
     let mut e = engine();
     let o = typ(&mut e, &[], "ㄩㄛ");
@@ -3475,4 +3497,37 @@ fn abbreviation_behind_an_english_word_gives_the_english_follower_row() {
     let mut e = make("我說");
     let got = row(&typ(&mut e, &[], "ㄕㄨ"));
     assert_eq!(got, abbr_mix_oracle(&e, "我說", "ㄕㄨ", true));
+}
+
+/// English-first, vChewing punctuation: Ctrl+<symbol> runs before the entered row sees the key, so it must take the row with it.
+/// Before the fix the row stayed entered on the old prediction, and Enter then replaced the composition with that item instead of committing.
+#[test]
+fn review_regression_ctrl_punctuation_leaves_the_entered_row() {
+    let mut e = engine();
+    e.set_english(true).unwrap();
+    e.set_english_overwrite(false).unwrap();
+    e.set_english_first(true).unwrap();
+    e.set_vchewing_punctuation(true).unwrap();
+    let o = send(&mut e, "su3".chars().map(|c| Key::ch(c, 0)).collect());
+    assert!(o.preedit == "你" && !o.candidates.is_empty(), "premise: 你 has a prediction row");
+    assert!(e.key(kind(KeyKind::Tab)).unwrap().selected == Some(0), "premise: Tab enters the row");
+    let o = e.key(Key::ch(',', MOD_CONTROL)).unwrap();
+    assert!(o.preedit == "你，" && o.selected.is_none(), "the mark goes in and the row is no longer entered");
+    let o = e.key(kind(KeyKind::Enter)).unwrap();
+    assert!(o.commit == "你，" && o.preedit.is_empty(), "Enter commits what is shown, never the old row item");
+}
+
+/// Raw-key display: the active span of an unfinished syllable covers the raw keys shown, also with the row listed in the window (Down).
+#[test]
+fn review_regression_raw_preedit_active_span_covers_the_raw_keys() {
+    let mut e = engine();
+    e.set_english(true).unwrap();
+    e.set_english_overwrite(false).unwrap();
+    e.set_english_raw_preedit(true).unwrap();
+    let o = send(&mut e, "eke".chars().map(|c| Key::ch(c, 0)).collect());
+    assert!(o.preedit == "eke" && o.cursor_utf16 == 3);
+    assert!((o.active_span_utf16_start, o.active_span_utf16_len) == (0, 3), "{:?}", (o.active_span_utf16_start, o.active_span_utf16_len));
+    let o = e.key(kind(KeyKind::Down)).unwrap();
+    assert!(o.preedit == "eke" && o.selected.is_some(), "premise: Down lists the row over the raw keys");
+    assert!((o.active_span_utf16_start, o.active_span_utf16_len) == (0, 3), "{:?}", (o.active_span_utf16_start, o.active_span_utf16_len));
 }

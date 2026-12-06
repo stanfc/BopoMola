@@ -275,6 +275,57 @@ final class CoreEngine {
         return Self.take(shanjie_engine_set_tone3(handle, on ? 1 : 0, &out), out)
     }
 
+    /// Opt-in English-first arbitration; uses the existing decoder after accepting a reading.
+    func setEnglishFirst(_ on: Bool) -> CoreResult {
+        var out: UnsafeMutablePointer<ShanjieOutput>?
+        return Self.take(shanjie_engine_set_english_first(handle, on ? 1 : 0, &out), out)
+    }
+
+    func setSpaceBehavior(_ behavior: SpaceBehavior) -> CoreResult {
+        var out: UnsafeMutablePointer<ShanjieOutput>?
+        return Self.take(shanjie_engine_set_space_behavior(handle, behavior.code, &out), out)
+    }
+
+    /// Reads the unfinished syllable's displayed range; raw keys remain one unit for the browser workaround.
+    func unfinishedSpan() -> (start: Int, length: Int)? {
+        var start: UInt32 = 0, length: UInt32 = 0
+        let code = shanjie_engine_unfinished_span(handle, &start, &length)
+        if code != 0 {
+            Log.shell.error("shanjie_engine_unfinished_span failed, code \(code)")
+            return nil
+        }
+        return (Int(start), Int(length))
+    }
+
+    /// Reads the current trusted reading without changing composition or prediction work.
+    func englishReadingPreview() -> String? {
+        var text = [CChar](repeating: 0, count: 10)
+        let code = text.withUnsafeMutableBufferPointer {
+            shanjie_engine_english_reading_preview(handle, $0.baseAddress, UInt32($0.count))
+        }
+        if code != 0 {
+            Log.shell.error("shanjie_engine_english_reading_preview failed, code \(code)")
+            return nil
+        }
+        return text.withUnsafeBufferPointer { String(cString: $0.baseAddress!) }
+    }
+
+    func setVchewingPunctuation(_ on: Bool) -> CoreResult {
+        var out: UnsafeMutablePointer<ShanjieOutput>?
+        return Self.take(shanjie_engine_set_vchewing_punctuation(handle, on ? 1 : 0, &out), out)
+    }
+
+    func setCandidateForward(_ on: Bool) -> CoreResult {
+        var out: UnsafeMutablePointer<ShanjieOutput>?
+        return Self.take(shanjie_engine_set_candidate_forward(handle, on ? 1 : 0, &out), out)
+    }
+
+    /// Display unfinished syllables as raw keys without changing arbitration (PR A).
+    func setEnglishRawPreedit(_ on: Bool) -> CoreResult {
+        var out: UnsafeMutablePointer<ShanjieOutput>?
+        return Self.take(shanjie_engine_set_english_raw_preedit(handle, on ? 1 : 0, &out), out)
+    }
+
     /// zhen-revert: whether a key typed over the symbol already in its column reverts the unfinished syllable to the raw keys as
     /// English (the core's default is true); returns the snapshot. Sent to every engine `Shell.build()` makes.
     func setEnglishOverwrite(_ on: Bool) -> CoreResult {

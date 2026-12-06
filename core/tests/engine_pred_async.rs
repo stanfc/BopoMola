@@ -212,6 +212,22 @@ fn milk_state(p: &mut Pair) {
     p.pending("ㄋ");
 }
 
+#[test]
+fn review_regression_right_side_selection_keeps_pending_rows_before_and_after_async_completion() {
+    for timing in [Timing::Now, Timing::Drop, Timing::Raw] {
+        let mut p = Pair::new(timing);
+        p.s.set_candidate_forward(true).unwrap();
+        p.a.set_candidate_forward(true).unwrap();
+        milk_state(&mut p);
+        let (sync, async_out) = p.key("Down with pending reading", k(KeyKind::Down));
+        assert!(sync.candidates.iter().any(|w| w == "奶茶"), "pending completions survive right-side selection");
+        assert!(async_out.candidates == sync.candidates);
+        let index = sync.candidates.iter().position(|w| w == "奶茶").unwrap();
+        let chosen = p.pick("choose pending completion", index).unwrap();
+        assert!(chosen.preedit == "奶茶" && chosen.commit.is_empty());
+    }
+}
+
 // ---------- 1. the same as the synchronous mode when the job is always in time, and when it never is ----------
 
 type Script = (&'static str, fn(&mut Pair));

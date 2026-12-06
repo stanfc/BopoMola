@@ -12,6 +12,7 @@
 - **未完成音節**：還沒按聲調鍵的注音符號，放在游標處，不算單位。
 - **固定詞**（`Fixed`）：把 `[start, end)` 的音節固定成一個字串，解碼不動它。有三種來源：標點、英文 token、空白單位（長度 1，永遠存在）；手動改選的詞；凍結詞（`frozen`，改選後留在原處的詞、長段的前段、刪除時拆出的單字）。
 - **畫面字串**（`display`）：固定詞和自由段的解碼結果串起來；未完成音節的符號在輸出時才插在游標處。`preedit` 是兩者合起來，`cursor_utf16` 是游標在 `preedit` 裡的位置（UTF-16 code unit），在未完成音節的後面。
+- 「未完成音節顯示原始按鍵」開著時，未完成音節可改顯示其原始鍵；解析與按鍵規則不變，Enter 與 `reset(Commit)` 仍送出畫面文字。條件與限制見 `english-mixed.md` §17。
 - 每鍵一次：殼把一個按鍵交給 `shanjie_engine_key`，核心回一個輸出（`handled`、`commit`、`preedit`、候選欄位）。非 0 的回傳碼表示按鍵直通、不記錄（`docs/spec/c-abi.md`）。
 
 ## 2. 鍵盤排列
@@ -568,3 +569,52 @@ Option 表（規則 1o；修飾鍵恰為 Option，或 Option 加 Shift）：
 - 單按 Shift 的 `SHIFT_TAP_MAX` 是推論值；按住一側 Shift、單按另一側會切換。
 - 等候重排不提升佇列優先權，負載高時 Enter 可能逾時而送出 n-gram 的字。
 - 單鍵延遲依機器和負載而變；§5.4 的數字是低負載下的量測。
+
+## 11. 可選的唯音標點與右側選字
+
+這兩項與中英混打策略獨立，核心與 macOS 預設都關閉；原按鍵習慣、標點排列與候選方向在關閉時不變。
+
+### 11.1 唯音風格基本標點
+
+`set_vchewing_punctuation`／C ABI `shanjie_engine_set_vchewing_punctuation`，macOS 布林鍵 `vchewingPunctuation`。按鍵習慣 0、非 ASCII 狀態生效，在修飾鍵直通與半形符號覆寫之前處理：
+
+| 鍵 | 輸出 |
+|---|---|
+| Ctrl+, | ， |
+| Ctrl+. | 。 |
+| Ctrl+; | ； |
+| Ctrl+' | 、 |
+| Ctrl+/ | ？ |
+| 單按 ' 或反斜線 | 、（只在該鍵不是目前排列的注音鍵、且沒有開著的英文段時） |
+
+只接受表中的精確修飾鍵組合，不攔 Command／Option／Caps Lock 組合。英文段先保留成原文 token，數字串先依原規則收尾，再把標點插在組字區；不因 Ctrl 標點丟失前面的英文。沒有英文段的未完成注音照原 `insert_punct` 規則清掉。標點選字仍查善解原表，不引入唯音語料。
+
+行為參考為唯音研究版本 `d10eccf2` 的 `Shared/Resources/data-punctuations.txt` 中基本 Ctrl 與原文頓號鍵，以及 `InputHandler_CoreProtocol.punctuationQueryStrings`。此選項不宣稱涵蓋唯音所有 Alt、成對標點或拼音排列規則。
+
+### 11.2 游標右側選字
+
+`set_candidate_forward`／C ABI `shanjie_engine_set_candidate_forward`，macOS 布林鍵 `candidateForward`。設定頁「選字位置」可選「游標左側（原有行為）」或「游標右側（Windows 風格）」；與「候選窗方向」的橫排／直排不同，也不必切換 `key_scheme`。
+
+- 開啟：候選從游標所在單位往右取讀音；句尾退到最後一個單位。例如 `你｜好` 的 ↓ 列「好」的候選；`你好｜` 也從「好」開始。
+- 關閉：原本以游標為終點的候選範圍，句首例外照舊。
+- 已完成文字的右側範圍不混入描述左側前文的預測列。未完成音節則保留原本的預測列與候選套用範圍，不套右側錨點；例如 `喝一杯ㄋ` 的 ↓ 仍可列出並選取「奶茶」等補全，背景計算尚未完成時亦同。沿用既有 `anchor_start`、候選跨度、固定詞與學習流程，完成文字的選取確認後游標移到選中跨度的結尾。
+- 切換選字位置時關掉已開候選窗、不選字，避免把上一個方向的候選套到新跨度。
+- 已確認的英文 token 仍可選大小寫；跨越游標左側英文與中文的混合詞／拆詞還原候選不加入右側清單。尚未完成音節的 ↓ 規則仍走原有流程。
+
+### 11.3 空白鍵行為
+
+`set_space_behavior`／C ABI `shanjie_engine_set_space_behavior`，macOS 字串偏好 `spaceBehavior`。僅調整按鍵習慣 0，按鍵習慣 1 沿用微軟規則。設定切換不提交文字、不關閉現有候選窗；reset 與引擎重建保留偏好。缺值或未知偏好回到原有規則。
+
+| 設定 | 核心值／偏好 | 沒有未完成音節與候選窗時，句尾按空白 |
+|---|---|---|
+| 原有規則（中文選字） | 0／`original`，預設 | 中文開候選窗；英文與數字等特殊單位依原規則 |
+| 提交文字並插入空格 | 1／`commit` | 將目前組字及一個半形空格交給 App，清空組字 |
+| 組字內插入空格（仍可選字） | 2／`compose` | 在組字區插入一個半形空格，前文仍可移動游標、↓ 選字 |
+
+- 兩種新選項在句中均插入空格並保留組字；句首也可插入。空組字時仍讓 App 正常處理空白，不為了空格另開組字。
+- 注音待完成時，空白先確認一聲；已開啟的候選窗仍沿用原本的空白翻頁／選取規則，↓ 仍可開窗。Control／Command 等組合鍵照原規則放行。數字層仍先按自己的規則決定未完成的數字與注音。
+- 英文優先下，兩種插空格選項對非單一音節的原文整段保留，不在空白鍵上切出注音後綴。例如 `helloai` 加空白保留 `helloai `；單一待調音節 `ai` 加空白仍完成 ㄇㄛ。Shift+Space 選原文與半形空格。原有選項維持先前的完成鍵判定；聲調鍵不因這項偏好改變，包括出貨英文表認得的 `pro4`。
+- 英文／ASCII 段的空白同樣依新選項提交或留在組字中，第一下即產生一個空格。句尾提交模式直接以原有 `take_commit` 送出畫面文字，再附加一個半形空格；不先插入空格 token，也不先結束開啟的原文段，避免重新解碼覆蓋已套用的 neural rerank。中間插入與可編輯空格維持原本的 token／解碼流程。提交沿用既有學習流程，保留單位上限觸發的前段提交，不重複送字；macOS 空白提交沿用 Enter 的有界重排等待。
+- 行為參考為唯音研究版本 `d10eccf2` 的 `kSpaceKeyBehaviorAgainstICB`、`effectiveSpaceKeyBehaviorAgainstICB`、`InputHandler_TriageInput`、`Typewriter_MixedAlphanumerical`，以及 `IH-MixedAlnum-057`／`IH-Composition-017` 等測試。唯音的值 0 是提交與空格，-1 是組字內空格，但混打時 -1 會視為 0；此處刻意將可編輯空格保留為獨立選項，不宣稱兩者在所有模式完全相同。沒有複製其實作或測試。
+
+驗證：`core/tests/engine_space_behavior.rs`、`engine_rerank.rs` 的 `review_regression_space_commits_the_applied_rerank_without_another_decode`、C ABI 設定回傳碼與 `TypingBehaviorShellTests`。右側未完成音節的回歸案例另在 `engine_predict.rs` 與 `engine_pred_async.rs`。

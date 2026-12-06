@@ -301,6 +301,8 @@ impl Engine {
                 self.pend[col] = Some(sym);
             }
         }
+        // Keep the numeric parser's tail after a boundary ends the run, without forcing its display to Zhuyin.
+        self.pend_from_digits = !tail.is_empty();
     }
 
     fn trace(&mut self, run: &DRun, flush: usize, dec: &Decision) {

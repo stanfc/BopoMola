@@ -106,9 +106,37 @@ final class DefaultsSpacingStore: SpacingStore {
     }
 }
 
+@MainActor
+final class DefaultsTypingBehaviorStore: TypingBehaviorStore {
+    var spaceBehavior: String? {
+        get { UserDefaults.standard.string(forKey: "spaceBehavior") }
+        set { UserDefaults.standard.set(newValue, forKey: "spaceBehavior") }
+    }
+    var englishReadingPreview: Bool? {
+        get { UserDefaults.standard.object(forKey: "englishReadingPreview") as? Bool }
+        set { UserDefaults.standard.set(newValue, forKey: "englishReadingPreview") }
+    }
+    var englishFirst: Bool? {
+        get { UserDefaults.standard.object(forKey: "englishFirst") as? Bool }
+        set { UserDefaults.standard.set(newValue, forKey: "englishFirst") }
+    }
+    var vchewingPunctuation: Bool? {
+        get { UserDefaults.standard.object(forKey: "vchewingPunctuation") as? Bool }
+        set { UserDefaults.standard.set(newValue, forKey: "vchewingPunctuation") }
+    }
+    var candidateForward: Bool? {
+        get { UserDefaults.standard.object(forKey: "candidateForward") as? Bool }
+        set { UserDefaults.standard.set(newValue, forKey: "candidateForward") }
+    }
+}
+
 /// The "中英混打（實驗）" switch (docs/spec/english-mixed.md §1.1, §11), key `english` in the same domain; absent means on (docs/spec/english-mixed.md §1.1, §11), a saved value wins.
 @MainActor
 final class DefaultsEnglishStore: EnglishStore {
+    var englishRawPreedit: Bool? {
+        get { UserDefaults.standard.object(forKey: "englishRawPreedit") as? Bool }
+        set { UserDefaults.standard.set(newValue, forKey: "englishRawPreedit") }
+    }
     var english: Bool? {
         get { UserDefaults.standard.object(forKey: "english") as? Bool }
         set { UserDefaults.standard.set(newValue, forKey: "english") }
@@ -394,7 +422,8 @@ func runServer() -> Never {
         // docs/spec/macos-shell.md §13.1: the only place the real counter is passed; no permission needed.
         flagsCounter: { CGEventSource.counterForEventType(.combinedSessionState, eventType: .flagsChanged) },
         halfPunctStore: DefaultsHalfPunctStore(),
-        predictionAsyncStore: DefaultsPredictionAsyncStore(), predRunner: QueuePredRunner())
+        predictionAsyncStore: DefaultsPredictionAsyncStore(), predRunner: QueuePredRunner(),
+        typingBehaviorStore: DefaultsTypingBehaviorStore())
     // docs/spec/install-and-update.md §2.2, §3.7, §7.2–§7.4: the state always exists (the 關於 page shows the version); Sparkle starts only inside the .app.
     let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.0.0"
     let updates = Updates(store: DefaultsUpdateStore(), version: version)

@@ -88,7 +88,7 @@ Swift 程式放在 `macos/`（`Package.swift`，swift-tools 6.0，平台 macOS 2
 
 - `main.swift` 的 `runServer()` 先跑英文預設值的一次性重設（`docs/spec/english-mixed.md`），建 `NSApplication`、`IMKServer`（名稱取 `InputMethodConnectionName`），之後才建 `Shell`；`Shell` 持有行程唯一的引擎、候選窗與組字擁有者。接著建 `Updates`／`Updater`（`docs/spec/install-and-update.md`）與設定視窗，設好 `onOpenSettings`、`onOpenCandidateSettings`。
 - **平常只有一個引擎**；切換詞包期間最多兩個：現行的，加上建置中或建好了還沒換上的。每個引擎的 footprint 量到 396 MiB，其中模型 256 MiB（2026-11-13，release 核心）；兩個引擎各載一份模型並存時 654–672 MiB，共用路徑不再有第二份模型（共用與各載一份兩條路徑並存時的數字由 `core/examples/pack_switch_bench.rs` 的 `memory` 模式量）。`Shell.init` 先讀鍵盤排列偏好，再呼叫唯一一次同步的 `build()`；先建再切會建兩次。
-- **同步的 `build()`**（第一次建置與換鍵盤排列，從檔案建）依序：釋放舊引擎；用目前的詞包遮罩建引擎（`shanjie_engine_new_packs`，沒有詞包用 `shanjie_engine_new`）；`load_lm(bigram.sjlm)`；成功才 `load_tinylm`，再成功才 `load_colloquial`（小模型與常談表載入失敗只記回傳碼，引擎照常，語意校正不啟用或不帶常談項）；然後把殼持有的每一個設定**每次重送一遍**（重建的引擎一律從核心預設值開始，背景詞包重建換上新引擎時亦同）：避免敏感字詞、即時預測、可省略韻母、中英混打與它的三個選項、ASCII 狀態、模糊輸入旗標、候選窗方向、標點排列（`set_punct_layout`，`docs/spec/keys-and-composition.md` §8.1）、部分符號使用半形（`set_half_punct(halfPunct ? halfPunctMask : 0)`，`docs/spec/keys-and-composition.md` §8.1）、語意校正與強度、聊天／書面、標點表、選字記憶資料夾。換鍵盤排列先把組字送回擁有者（沒有擁有者就丟棄），再改設定，再 `build()`，這一段在主執行緒阻塞約一秒以上，期間按鍵直通；排列很少切換，先接受。
+- **同步的 `build()`**（第一次建置與換鍵盤排列，從檔案建）依序：釋放舊引擎；用目前的詞包遮罩建引擎（`shanjie_engine_new_packs`，沒有詞包用 `shanjie_engine_new`）；`load_lm(bigram.sjlm)`；成功才 `load_tinylm`，再成功才 `load_colloquial`（小模型與常談表載入失敗只記回傳碼，引擎照常，語意校正不啟用或不帶常談項）；然後把殼持有的每一個設定**每次重送一遍**（重建的引擎一律從核心預設值開始，背景詞包重建換上新引擎時亦同）：避免敏感字詞、即時預測、可省略韻母、中英混打與它的顯示、判定選項、ASCII 狀態、模糊輸入旗標、候選窗方向、標點排列（`set_punct_layout`，`docs/spec/keys-and-composition.md` §8.1）、部分符號使用半形（`set_half_punct(halfPunct ? halfPunctMask : 0)`，`docs/spec/keys-and-composition.md` §8.1）、語意校正與強度、聊天／書面、標點表、選字記憶資料夾。換鍵盤排列先把組字送回擁有者（沒有擁有者就丟棄），再改設定，再 `build()`，這一段在主執行緒阻塞約一秒以上，期間按鍵直通；排列很少切換，先接受。
 - 詞包載入失敗的退讓：合併建置失敗時，先建一個不帶詞包的引擎判斷是不是詞包的錯（只有一個啟用的詞包檔案在時沒有「少一個」可試，這個引擎成功就直接留下，`docs/spec/lexicon-and-packs.md` §4.3）；是，就對每個啟用中、檔案也在的詞包依設定順序各試「少這一個」，第一個成功的留下，其餘詞包照開；都不行就建不帶詞包的引擎。偏好值不動，也不顯示錯誤，下一次重建會再試。連不帶詞包的引擎都建不出來時記兩個回傳碼，結束。同步與背景兩條路徑用同一份退讓程式（`PackBuild.run`）。
 - 引擎建不出來：同步建置之後沒有引擎，所有按鍵直通（`Session.handle` 回傳 `false`）；詞包切換的背景建置建不出來則留在現行引擎（見下）。載入 LM 失敗：沒有 LM 的引擎仍可打字，只記回傳碼。
 - **切換詞包不卡**（`Shell.setAcgPack`、`setQuotePack`、`setItPack`、`setBeautyPack`、`setMemePack`）：值沒變什麼都不做；值變了就立刻改開關、寫入偏好、發 `didChangeSettings`，交給背景建置，馬上返回；不送出組字，現行引擎繼續處理按鍵。
@@ -613,3 +613,13 @@ IMK 對每個 client 各建一個 controller，但引擎只有一個。殼用 `w
 
 實機（VM）：三種設定（背景、同步、預測列關）交錯的延遲與零閃驗收，讀 §14.5 的紀錄。
 
+
+## 15. 可選打字習慣
+
+`TypingBehaviorStore` 將 `englishFirst`、`vchewingPunctuation`、`candidateForward` 三個獨立的可選布林偏好交給 Shell，未存值一律關閉。App 使用 `DefaultsTypingBehaviorStore`，測試使用 `MemoryTypingBehaviorStore`，不更動真實偏好。設定頁透過擁有者 Session 套用核心快照；同步建立與背景詞包引擎換上時都由 `setUp` 重送三項設定。英文優先只在標準排列、中英混打開、可省略韻母關時允許操作，其餘狀態保留值但不生效。英文優先啟用時，`english-mixed.md` §17 的純顯示選項停用操作，原儲存值不變。
+
+詳細契約見 `english-mixed.md` §18 與 `keys-and-composition.md` §11。整合案例在 `TypingBehaviorShellTests`。
+
+「同步注音預覽」由同一個 store 的 `englishReadingPreview` 儲存，未存值為關閉。此項是殼的顯示偏好，沒有核心開關，也不影響引擎建置。只有英文優先啟用且可用時允許操作；不支援的排列保留值。設定切換直接重畫擁有者的讀音提示，不重送 marked text、不提交、不重播按鍵，也不改候選窗。每個輸入快照在無候選的未定英文段上，依偏好查詢核心的唯讀讀音；空讀音則收起。提示沿用英文段起點的定位與外觀，不能點選，中文候選窗出現時讓位。關閉時維持安靜的行內組字。
+
+「空白鍵行為」使用 `SpaceBehavior` 三選一，`TypingBehaviorStore.spaceBehavior` 儲存字串；缺值或未知字串為 `.original`。`SettingsModel` 透過擁有者套用設定快照，`setUp` 在同步或背景重建後重送設定。`.commit` 的普通／Shift 空白沿用 Enter 的有界重排等待，以目前中文結果提交；不在 setter 中送字。規則與唯音行為差異見 `keys-and-composition.md` §11.3。

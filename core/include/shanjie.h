@@ -22,7 +22,8 @@
  * (including an unreadable or malformed LM file, and since S2k a missing or mismatching classes.sjc beside
  * it), 4 internal error (caught panic or decode/encode
  * error; the engine has already been reset in discard mode; exception: shanjie_rerank_run and shanjie_pred_run have no engine and
- * reset nothing, and neither do the read-only shanjie_engine_pred_pending and shanjie_engine_pred_catch_ups), 5 SHANJIE_NO_CHANGE
+ * reset nothing, and neither do the read-only shanjie_engine_pred_pending, shanjie_engine_pred_catch_ups and
+ * shanjie_engine_english_reading_preview), 5 SHANJIE_NO_CHANGE
  * (shanjie_engine_rerank_apply and shanjie_engine_pred_apply only). shanjie_engine_load_lm failing leaves the
  * LM state as it was (no LM, or the previously loaded one).
  *
@@ -126,6 +127,11 @@ typedef struct {
   uint32_t active_span_utf16_len;   // UTF-16 length of the active word/span in preedit; 0 when preedit is empty. Appended last.
 } ShanjieOutput;
 typedef struct ShanjieEngine ShanjieEngine;
+
+// Read-only UTF-16 range of the displayed unfinished Zhuyin syllable(s), including raw-key display.
+// Both outputs are 0 without unfinished Zhuyin (an open English run is excluded).
+// Returns 1 for any NULL argument; non-NULL outputs are zeroed on error. No ownership transfer, decode or job invalidation.
+int32_t shanjie_engine_unfinished_span(const ShanjieEngine *engine, uint32_t *start, uint32_t *len);
 
 int32_t shanjie_engine_new(const char *data_dir, uint32_t layout, ShanjieEngine **out); // layout 0 standard, 1 ETen
 #define SHANJIE_PACK_ACG 1u     // bit0 of the packs mask below
@@ -376,6 +382,39 @@ int32_t shanjie_engine_set_english(ShanjieEngine *engine, uint32_t enabled, Shan
 //   set_english): `o k` is `ok`. With 0 the key replaces the symbol, as it always did. Nothing is open that the switch could close
 //   (an English run is text), so the snapshot is the output before the call. Call it after every engine creation, like set_english.
 int32_t shanjie_engine_set_english_overwrite(ShanjieEngine *engine, uint32_t enabled, ShanjieOutput **out); // 0 or 1; returns a snapshot
+
+// Display unfinished syllables as raw keys while English mixing is active (standard layout, abbreviation off).
+// Default 0. Parsing, candidate selection and editing rules are unchanged; Enter and reset(Commit) send what is shown.
+// Esc-restored Zhuyin and a key record at its length limit retain Zhuyin display (docs/spec/english-mixed.md §17).
+// Returns a snapshot without committing or resetting composition. Codes as set_english_overwrite; invalid values leave state unchanged.
+int32_t shanjie_engine_set_english_raw_preedit(ShanjieEngine *engine, uint32_t enabled, ShanjieOutput **out);
+
+// English-first mixing (default 0): raw keys remain editable until a closing key accepts a reading.
+// Applies with English mixing, standard layout, abbreviation off, Mac key scheme, outside ASCII mode.
+// Uses the existing decoder and numeric layer. See docs/spec/english-mixed.md §18.
+int32_t shanjie_engine_set_english_first(ShanjieEngine *engine, uint32_t enabled, ShanjieOutput **out);
+
+// Read-only English-first reading preview, UTF-8 and NUL-terminated, at most three Zhuyin symbols.
+// Caller owns text[capacity]; capacity must be >= 10 bytes. Empty string when there is no trusted reading.
+// 0 success, 1 NULL engine/text, 2 capacity < 10, 4 caught panic (no state is reset).
+// If text is non-NULL and capacity > 0, errors leave text[0] = 0. No allocation or ownership transfer.
+int32_t shanjie_engine_english_reading_preview(const ShanjieEngine *engine, char *text, uint32_t capacity);
+// Basic vChewing punctuation keys (default 0): Ctrl+, ，; Ctrl+. 。; Ctrl+; ；; Ctrl+' 、; Ctrl+/ ？.
+// Plain ' and backslash type 、 when not a phonetic key and no ASCII run is open. ASCII mode is unchanged.
+int32_t shanjie_engine_set_vchewing_punctuation(ShanjieEngine *engine, uint32_t enabled, ShanjieOutput **out);
+// Candidate direction (default 0): 0 ends at the cursor; 1 starts at the cursor (last unit at the end).
+// Changing it closes an existing candidate window without choosing. All three setters accept 0 or 1 only.
+// Codes and snapshot ownership are as set_english_raw_preedit; settings survive reset.
+int32_t shanjie_engine_set_candidate_forward(ShanjieEngine *engine, uint32_t enabled, ShanjieOutput **out);
+
+// Space in key scheme 0: 0 original rules (default), 1 commit text plus one half-width space at the end,
+// 2 insert one half-width space in the editable composition. Both new choices keep editing in the middle.
+// Unfinished readings and open candidates keep their existing Space handling. In English-first mode, choices 1 and 2
+// treat a non-syllabic raw buffer literally on Space; tone-key arbitration is unchanged. Key scheme 1 ignores this preference.
+// 0 success with a snapshot, 1 NULL engine/out, 2 behavior > 2 (no change), 4 internal error.
+// Changing the preference does not commit or close a candidate window; resets retain it. Output ownership as set_key_scheme.
+int32_t shanjie_engine_set_space_behavior(ShanjieEngine *engine, uint32_t behavior, ShanjieOutput **out);
+
 // fuzzy input (docs/spec/decoder.md §6): set_fuzzy flags are bits 0-3 the four sound pairs (ㄣ/ㄥ, ㄓ/ㄗ, ㄔ/ㄘ, ㄕ/ㄙ, in that order)
 //   bit 4 the adjacent-key slips and bit 5 the one-symbol slips (docs/spec/decoder.md §6); any other bit returns 2 with the state unchanged. Default 0 at engine creation, and 0 changes
 //   nothing. The codes and the snapshot (handled 1, commit "") are those of set_english; the composition is recomputed, so the

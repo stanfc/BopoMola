@@ -337,6 +337,9 @@ struct SettingsPageForm: View {
                         Text("倚天").tag(InputMode.eten)
                     }
                     // docs/spec/keys-and-composition.md §8.1: a native Picker; the next key follows it.
+                    Toggle("唯音風格標點快捷鍵", isOn: Binding(get: { model.vchewingPunctuation }, set: { model.setVchewingPunctuation($0) }))
+                    Text("Ctrl＋逗號：，　Ctrl＋句號：。　Ctrl＋單引號：、　Ctrl＋分號：；　Ctrl＋斜線：？。一般注音狀態的單引號與反斜線也可輸入頓號。")
+                        .font(.caption).foregroundStyle(.secondary)
                     Picker(MenuEntry.Text.punctLayout, selection: Binding(get: { model.punctLayout }, set: { model.setPunctLayout($0) })) {
                         Text(MenuEntry.Text.punctLayoutApple).tag(PunctLayout.apple)
                         Text(MenuEntry.Text.punctLayoutMcbopomofo).tag(PunctLayout.mcbopomofo)
@@ -413,6 +416,13 @@ struct SettingsPageForm: View {
                 }
             case .candidates:
                 Section("選字") {
+                    Picker("空白鍵行為", selection: Binding(get: { model.spaceBehavior }, set: { model.setSpaceBehavior($0) })) {
+                        Text("原有規則（中文選字）").tag(SpaceBehavior.original)
+                        Text("提交文字並插入空格").tag(SpaceBehavior.commit)
+                        Text("組字內插入空格（仍可選字）").tag(SpaceBehavior.compose)
+                    }
+                    Text("未完成音節仍先用空白確認一聲；游標在句中時保留組字以便編輯。選字可按 ↓，已開啟的候選窗沿用原有按鍵規則。")
+                        .font(.caption).foregroundStyle(.secondary)
                     Toggle(MenuEntry.Text.prediction, isOn: Binding(get: { model.prediction }, set: { model.setPrediction($0) }))
                     // docs/spec/prediction.md §9.4: right under 即時預測, greyed (setting kept) while it is off; not in the menu.
                     Toggle(MenuEntry.Text.browserFirstSyllable,
@@ -438,6 +448,18 @@ struct SettingsPageForm: View {
                         .disabled(!model.englishEnabled)
                     // docs/spec/english-mixed.md §1.1: one line under the toggle, as the 聊天／書面 note above is written.
                     Text(MenuEntry.Text.englishDigitsNote)
+                        .font(.caption).foregroundStyle(.secondary)
+                    Toggle("英文優先中英混打（實驗）", isOn: Binding(get: { model.englishFirst }, set: { model.setEnglishFirst($0) }))
+                        .disabled(!model.englishFirstEnabled)
+                    Text("先顯示原始字母，聲調鍵或空白確認中文；英文後可直接接注音。Shift＋空白保留整段英文，Backspace 刪除最後一個字元。")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Toggle("同步注音預覽", isOn: Binding(get: { model.englishReadingPreview }, set: { model.setEnglishReadingPreview($0) }))
+                        .disabled(!model.englishReadingPreviewEnabled)
+                    Text("英文優先模式中，有可接續的注音讀音時顯示簡短預覽，例如 su → ㄋㄧ。")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Toggle(SettingsModel.englishRawPreeditTitle, isOn: Binding(get: { model.englishRawPreedit }, set: { model.setEnglishRawPreedit($0) }))
+                        .disabled(!model.englishRawPreeditEnabled)
+                    Text(SettingsModel.englishRawPreeditNote)
                         .font(.caption).foregroundStyle(.secondary)
                     // docs/spec/english-mixed.md §1.1, §3.2: before the key-order choice; greyed unless key-order is enabled and on, since (b) needs it on.
                     Toggle(MenuEntry.Text.englishReversalGuard, isOn: Binding(get: { model.englishReversalGuard }, set: { model.setEnglishReversalGuard($0) }))
@@ -517,6 +539,12 @@ struct SettingsPageForm: View {
             case .appearance:
                 Section("外觀") {
                     // Before the glass tint (docs/spec/macos-shell.md §8.6.1). A candidate window already open keeps its orientation, so the next one uses the new setting. (The core also turns a prediction row on screen, but a click in this window is inferred, not measured, to commit the composition and hide the panel first.)
+                    Picker("選字位置", selection: Binding(get: { model.candidateForward }, set: { model.setCandidateForward($0) })) {
+                        Text("游標左側（原有行為）").tag(false)
+                        Text("游標右側（Windows 風格）").tag(true)
+                    }
+                    Text("選右側時，你｜好 會選「好」；游標在句尾時選最後一字。")
+                        .font(.caption).foregroundStyle(.secondary)
                     Picker("候選窗方向", selection: Binding(get: { model.candidateVertical }, set: { model.setCandidateVertical($0) })) {
                         Text("橫排").tag(false)
                         Text("直排").tag(true)

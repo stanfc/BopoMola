@@ -467,6 +467,64 @@ static int run_english(const char *dir) {
   o = 0;
   CHECK(1039, shanjie_engine_set_english_auto(e, 1, &o) == 0 && o != 0 && o->handled == 1);
   shanjie_output_free(o);
+  o = 0;
+  CHECK(1040, shanjie_engine_set_english_raw_preedit(0, 1, &o) == 1 && o == 0);
+  CHECK(1041, shanjie_engine_set_english_raw_preedit(e, 1, 0) == 1);
+  o = &dummy;
+  CHECK(1042, shanjie_engine_set_english_raw_preedit(e, 2, &o) == 2 && o == 0);
+  CHECK(1043, shanjie_engine_set_english_raw_preedit(e, 1, &o) == 0 && o != 0);
+  shanjie_output_free(o);
+  o = 0;
+  CHECK(1044, shanjie_engine_set_english_raw_preedit(e, 0, &o) == 0 && o != 0);
+  shanjie_output_free(o);
+  {
+    int32_t (*setters[])(ShanjieEngine *, uint32_t, ShanjieOutput **) = {
+      shanjie_engine_set_english_first,
+      shanjie_engine_set_vchewing_punctuation,
+      shanjie_engine_set_candidate_forward
+    };
+    for (uint32_t i = 0; i < sizeof(setters) / sizeof(setters[0]); ++i) {
+      o = &dummy;
+      CHECK(1045, setters[i](0, 1, &o) == 1 && o == 0);
+      CHECK(1046, setters[i](e, 1, 0) == 1);
+      o = &dummy;
+      CHECK(1047, setters[i](e, 2, &o) == 2 && o == 0);
+      CHECK(1048, setters[i](e, 1, &o) == 0 && o != 0);
+      shanjie_output_free(o);
+      CHECK(1049, setters[i](e, 0, &o) == 0 && o != 0);
+      shanjie_output_free(o);
+    }
+  }
+  {
+    char preview[10] = {'x'};
+    CHECK(1050, shanjie_engine_english_reading_preview(e, preview, 10) == 0 && preview[0] == 0);
+    CHECK(1051, shanjie_engine_english_reading_preview(e, 0, 10) == 1);
+    preview[0] = 'x';
+    CHECK(1052, shanjie_engine_english_reading_preview(0, preview, 10) == 1 && preview[0] == 0);
+    preview[0] = 'x';
+    CHECK(1053, shanjie_engine_english_reading_preview(e, preview, 0) == 2 && preview[0] == 'x');
+    CHECK(1054, shanjie_engine_english_reading_preview(e, preview, 9) == 2 && preview[0] == 0);
+  }
+  {
+    uint32_t start = 42, len = 42;
+    CHECK(1060, shanjie_engine_unfinished_span(e, &start, &len) == 0 && start == 0 && len == 0);
+    CHECK(1061, shanjie_engine_unfinished_span(0, &start, &len) == 1 && start == 0 && len == 0);
+    len = 42;
+    CHECK(1062, shanjie_engine_unfinished_span(e, 0, &len) == 1 && len == 0);
+    start = 42;
+    CHECK(1063, shanjie_engine_unfinished_span(e, &start, 0) == 1 && start == 0);
+  }
+  o = &dummy;
+  CHECK(1055, shanjie_engine_set_space_behavior(0, 1, &o) == 1 && o == 0);
+  CHECK(1056, shanjie_engine_set_space_behavior(e, 1, 0) == 1);
+  o = &dummy;
+  CHECK(1057, shanjie_engine_set_space_behavior(e, 3, &o) == 2 && o == 0);
+  for (uint32_t behavior = 0; behavior <= 2; ++behavior) {
+    CHECK(1058, shanjie_engine_set_space_behavior(e, behavior, &o) == 0 && o != 0);
+    shanjie_output_free(o);
+  }
+  CHECK(1059, shanjie_engine_set_space_behavior(e, 0, &o) == 0 && o != 0);
+  shanjie_output_free(o);
   /* A revert through the C ABI: with English mixing on, `o k` (the same column) is the run `ok`, and Space makes the one token. */
   o = 0;
   CHECK(1021, shanjie_engine_set_english(e, 1, &o) == 0 && o != 0);

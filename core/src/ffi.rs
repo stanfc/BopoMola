@@ -773,6 +773,37 @@ pub unsafe extern "C" fn shanjie_engine_set_key_scheme(
     rc
 }
 
+/// Optional Space behavior: 0 original, 1 commit plus space, 2 editable space. Invalid values leave state unchanged.
+///
+/// # Safety
+/// `engine` is NULL or a live handle; `out` is NULL or valid for one pointer write.
+#[no_mangle]
+pub unsafe extern "C" fn shanjie_engine_set_space_behavior(
+    engine: *mut ShanjieEngine,
+    behavior: u32,
+    out: *mut *mut ShanjieOutput,
+) -> i32 {
+    let rc = guard(|| {
+        // SAFETY: forwarded caller contract.
+        if !unsafe { clear_out(out) } || engine.is_null() {
+            return SHANJIE_ERR_NULL;
+        }
+        // SAFETY: live handle, single-threaded use (docs/spec/c-abi.md §1).
+        let e = unsafe { &mut (*engine).0 };
+        match e.set_space_behavior(behavior) {
+            // SAFETY: `out` checked non-NULL above.
+            Ok(Some(o)) => unsafe { emit(o, out) },
+            Ok(None) => SHANJIE_ERR_INVALID,
+            Err(_) => SHANJIE_ERR_INTERNAL,
+        }
+    });
+    if rc == SHANJIE_ERR_INTERNAL {
+        // SAFETY: forwarded caller contract.
+        unsafe { discard(engine) };
+    }
+    rc
+}
+
 /// docs/spec/c-abi.md, docs/spec/keys-and-composition.md §4.1.1. `on` 0 (default) or 1: whether a vertical candidate window opened under
 /// `key_scheme == 1` expands into 3×9 columns on `Tab` / `Shift+Tab` / `Right` when `total > 9`. Latched at window open (`Cands::win_expand`);
 /// any other value changes nothing and returns 2.
@@ -1043,6 +1074,189 @@ pub unsafe extern "C" fn shanjie_engine_set_english_overwrite(
         // SAFETY: live handle, single-threaded use (docs/spec/c-abi.md §1).
         let e = unsafe { &mut (*engine).0 };
         match e.set_english_overwrite(enabled == 1) {
+            // SAFETY: `out` checked non-NULL above.
+            Ok(o) => unsafe { emit(o, out) },
+            Err(_) => SHANJIE_ERR_INTERNAL,
+        }
+    });
+    if rc == SHANJIE_ERR_INTERNAL {
+        // SAFETY: forwarded caller contract.
+        unsafe { discard(engine) };
+    }
+    rc
+}
+
+/// docs/spec/english-mixed.md §17: display unfinished syllables as raw keys. Default 0; parsing is unchanged.
+/// Returns the snapshot; Enter and reset(Commit) send what is shown. Invalid values leave state unchanged.
+///
+/// # Safety
+/// `engine` is NULL or a live handle; `out` is NULL or valid for one pointer write.
+#[no_mangle]
+pub unsafe extern "C" fn shanjie_engine_set_english_raw_preedit(
+    engine: *mut ShanjieEngine,
+    enabled: u32,
+    out: *mut *mut ShanjieOutput,
+) -> i32 {
+    let rc = guard(|| {
+        // SAFETY: forwarded caller contract.
+        if !unsafe { clear_out(out) } || engine.is_null() {
+            return SHANJIE_ERR_NULL;
+        }
+        if enabled > 1 {
+            return SHANJIE_ERR_INVALID;
+        }
+        // SAFETY: live handle, single-threaded use (docs/spec/c-abi.md §1).
+        let e = unsafe { &mut (*engine).0 };
+        match e.set_english_raw_preedit(enabled == 1) {
+            // SAFETY: `out` checked non-NULL above.
+            Ok(o) => unsafe { emit(o, out) },
+            Err(_) => SHANJIE_ERR_INTERNAL,
+        }
+    });
+    if rc == SHANJIE_ERR_INTERNAL {
+        // SAFETY: forwarded caller contract.
+        unsafe { discard(engine) };
+    }
+    rc
+}
+
+/// Read-only displayed unfinished-syllable range; no change to the output structure or engine state.
+///
+/// # Safety
+/// `engine` is NULL or a live handle; `start` and `len` are NULL or writable for one u32 each.
+#[no_mangle]
+pub unsafe extern "C" fn shanjie_engine_unfinished_span(engine: *const ShanjieEngine, start: *mut u32, len: *mut u32) -> i32 {
+    guard(|| {
+        // SAFETY: non-NULL output pointers are writable under the caller contract, including on error.
+        unsafe {
+            if !start.is_null() { start.write(0); }
+            if !len.is_null() { len.write(0); }
+        }
+        if engine.is_null() || start.is_null() || len.is_null() { return SHANJIE_ERR_NULL; }
+        // SAFETY: live handle on its owning thread; the query only reads state.
+        let span = unsafe { &(*engine).0 }.unfinished_span();
+        // SAFETY: output pointers checked above.
+        unsafe { start.write(span.0); len.write(span.1); }
+        SHANJIE_OK
+    })
+}
+
+/// Opt-in English-first mixed input; default 0. Invalid values leave state unchanged.
+///
+/// # Safety
+/// `engine` is NULL or a live handle; `out` is NULL or valid for one pointer write.
+#[no_mangle]
+pub unsafe extern "C" fn shanjie_engine_set_english_first(
+    engine: *mut ShanjieEngine,
+    enabled: u32,
+    out: *mut *mut ShanjieOutput,
+) -> i32 {
+    let rc = guard(|| {
+        // SAFETY: forwarded caller contract.
+        if !unsafe { clear_out(out) } || engine.is_null() {
+            return SHANJIE_ERR_NULL;
+        }
+        if enabled > 1 {
+            return SHANJIE_ERR_INVALID;
+        }
+        // SAFETY: live handle, single-threaded use (docs/spec/c-abi.md §1).
+        let e = unsafe { &mut (*engine).0 };
+        match e.set_english_first(enabled == 1) {
+            // SAFETY: `out` checked non-NULL above.
+            Ok(o) => unsafe { emit(o, out) },
+            Err(_) => SHANJIE_ERR_INTERNAL,
+        }
+    });
+    if rc == SHANJIE_ERR_INTERNAL {
+        // SAFETY: forwarded caller contract.
+        unsafe { discard(engine) };
+    }
+    rc
+}
+
+/// Read-only English-first reading preview in a caller-owned UTF-8 buffer.
+///
+/// # Safety
+/// `engine` is NULL or a live handle; `text` is NULL or writable for `capacity` bytes.
+#[no_mangle]
+pub unsafe extern "C" fn shanjie_engine_english_reading_preview(
+    engine: *const ShanjieEngine,
+    text: *mut c_char,
+    capacity: u32,
+) -> i32 {
+    guard(|| {
+        if text.is_null() { return SHANJIE_ERR_NULL; }
+        if capacity == 0 { return SHANJIE_ERR_INVALID; }
+        // SAFETY: caller supplied at least one writable byte.
+        unsafe { text.write(0) };
+        if engine.is_null() { return SHANJIE_ERR_NULL; }
+        if capacity < 10 { return SHANJIE_ERR_INVALID; }
+        // SAFETY: live handle, read only and on the engine's owning thread.
+        let reading = unsafe { &(*engine).0 }.english_reading_preview();
+        if reading.len() >= capacity as usize { return SHANJIE_ERR_INVALID; }
+        // SAFETY: at most three Zhuyin symbols (9 UTF-8 bytes), plus the NUL byte.
+        unsafe {
+            ptr::copy_nonoverlapping(reading.as_ptr().cast::<c_char>(), text, reading.len());
+            text.add(reading.len()).write(0);
+        }
+        SHANJIE_OK
+    })
+}
+
+/// Opt-in vChewing-style basic punctuation shortcuts; default 0. Invalid values leave state unchanged.
+///
+/// # Safety
+/// `engine` is NULL or a live handle; `out` is NULL or valid for one pointer write.
+#[no_mangle]
+pub unsafe extern "C" fn shanjie_engine_set_vchewing_punctuation(
+    engine: *mut ShanjieEngine,
+    enabled: u32,
+    out: *mut *mut ShanjieOutput,
+) -> i32 {
+    let rc = guard(|| {
+        // SAFETY: forwarded caller contract.
+        if !unsafe { clear_out(out) } || engine.is_null() {
+            return SHANJIE_ERR_NULL;
+        }
+        if enabled > 1 {
+            return SHANJIE_ERR_INVALID;
+        }
+        // SAFETY: live handle, single-threaded use (docs/spec/c-abi.md §1).
+        let e = unsafe { &mut (*engine).0 };
+        match e.set_vchewing_punctuation(enabled == 1) {
+            // SAFETY: `out` checked non-NULL above.
+            Ok(o) => unsafe { emit(o, out) },
+            Err(_) => SHANJIE_ERR_INTERNAL,
+        }
+    });
+    if rc == SHANJIE_ERR_INTERNAL {
+        // SAFETY: forwarded caller contract.
+        unsafe { discard(engine) };
+    }
+    rc
+}
+
+/// Opt-in candidate spans starting to the right of the cursor; default 0. Invalid values leave state unchanged.
+///
+/// # Safety
+/// `engine` is NULL or a live handle; `out` is NULL or valid for one pointer write.
+#[no_mangle]
+pub unsafe extern "C" fn shanjie_engine_set_candidate_forward(
+    engine: *mut ShanjieEngine,
+    enabled: u32,
+    out: *mut *mut ShanjieOutput,
+) -> i32 {
+    let rc = guard(|| {
+        // SAFETY: forwarded caller contract.
+        if !unsafe { clear_out(out) } || engine.is_null() {
+            return SHANJIE_ERR_NULL;
+        }
+        if enabled > 1 {
+            return SHANJIE_ERR_INVALID;
+        }
+        // SAFETY: live handle, single-threaded use (docs/spec/c-abi.md §1).
+        let e = unsafe { &mut (*engine).0 };
+        match e.set_candidate_forward(enabled == 1) {
             // SAFETY: `out` checked non-NULL above.
             Ok(o) => unsafe { emit(o, out) },
             Err(_) => SHANJIE_ERR_INTERNAL,
@@ -2974,8 +3188,78 @@ mod tests {
         }
         let dir = tiny_dir("english", "ㄒㄧㄣ 鑫 -1.0\nㄋㄠ 鬧 -1.0\n".as_bytes());
         let e = new_engine(&dir, 0);
+        let mut space_out = sentinel();
+        assert!(unsafe { shanjie_engine_set_space_behavior(ptr::null_mut(), 1, &mut space_out) } == 1 && space_out.is_null());
+        assert!(unsafe { shanjie_engine_set_space_behavior(e, 1, ptr::null_mut()) } == 1);
+        for v in [3, u32::MAX] {
+            space_out = sentinel();
+            assert!(unsafe { shanjie_engine_set_space_behavior(e, v, &mut space_out) } == 2 && space_out.is_null());
+        }
+        for v in [1, 2, 0] {
+            assert!(unsafe { shanjie_engine_set_space_behavior(e, v, &mut space_out) } == 0 && !space_out.is_null());
+            unsafe { shanjie_output_free(space_out) };
+        }
+        // Additive opt-in settings have the same ownership and validation contract.
+        for setter in [shanjie_engine_set_english_first, shanjie_engine_set_vchewing_punctuation, shanjie_engine_set_candidate_forward] {
+            let mut o = sentinel();
+            assert!(unsafe { setter(ptr::null_mut(), 1, &mut o) } == 1 && o.is_null());
+            assert!(unsafe { setter(e, 1, ptr::null_mut()) } == 1);
+            for v in [2, u32::MAX] {
+                o = sentinel();
+                assert!(unsafe { setter(e, v, &mut o) } == 2 && o.is_null());
+            }
+            for v in [1, 0] {
+                assert!(unsafe { setter(e, v, &mut o) } == 0 && !o.is_null());
+                unsafe { shanjie_output_free(o) };
+            }
+        }
         // set_english codes, like set_abbreviation.
         let mut o: *mut ShanjieOutput = sentinel();
+        assert!(unsafe { shanjie_engine_set_english_raw_preedit(ptr::null_mut(), 1, &mut o) } == 1 && o.is_null());
+        assert!(unsafe { shanjie_engine_set_english_raw_preedit(e, 1, ptr::null_mut()) } == 1);
+        assert!(set_english(e, 1) == 0);
+        assert!(unsafe { shanjie_engine_set_english_raw_preedit(e, 1, &mut o) } == 0 && !o.is_null());
+        unsafe { shanjie_output_free(o) };
+        assert!(type_out(e, "v").2 == "v");
+        let (mut start, mut len) = (42, 42);
+        assert!(unsafe { shanjie_engine_unfinished_span(e, &mut start, &mut len) } == 0 && (start, len) == (0, 1));
+        assert!(unsafe { shanjie_engine_unfinished_span(ptr::null(), &mut start, &mut len) } == 1 && (start, len) == (0, 0));
+        len = 42;
+        assert!(unsafe { shanjie_engine_unfinished_span(e, ptr::null_mut(), &mut len) } == 1 && len == 0);
+        start = 42;
+        assert!(unsafe { shanjie_engine_unfinished_span(e, &mut start, ptr::null_mut()) } == 1 && start == 0);
+        for v in [2, u32::MAX] {
+            o = sentinel();
+            assert!(unsafe { shanjie_engine_set_english_raw_preedit(e, v, &mut o) } == 2 && o.is_null());
+        }
+        assert!(unsafe { shanjie_engine_set_english_raw_preedit(e, 0, &mut o) } == 0);
+        assert!(unsafe { CStr::from_ptr((*o).preedit).to_bytes() } == "ㄒ".as_bytes(), "invalid settings did not change the syllable");
+        unsafe { shanjie_output_free(o) };
+        assert!(unsafe { shanjie_engine_reset(e, 1, &mut o) } == 0);
+        unsafe { shanjie_output_free(o) };
+        // Preview reads into caller-owned memory, including on validation errors, without settling the run.
+        assert!(unsafe { shanjie_engine_set_english_first(e, 1, &mut o) } == 0);
+        unsafe { shanjie_output_free(o) };
+        assert!(type_out(e, "v").2 == "v");
+        let mut preview = [42 as c_char; 10];
+        assert!(unsafe { shanjie_engine_english_reading_preview(e, preview.as_mut_ptr(), 10) } == 0);
+        assert!(unsafe { CStr::from_ptr(preview.as_ptr()).to_bytes() } == "ㄒ".as_bytes());
+        assert!(unsafe { shanjie_engine_english_reading_preview(e, ptr::null_mut(), 10) } == 1);
+        assert!(unsafe { shanjie_engine_english_reading_preview(ptr::null(), preview.as_mut_ptr(), 10) } == 1 && preview[0] == 0);
+        preview[0] = 42;
+        assert!(unsafe { shanjie_engine_english_reading_preview(e, preview.as_mut_ptr(), 0) } == 2 && preview[0] == 42);
+        for capacity in [1, 9] {
+            preview = [42; 10];
+            assert!(unsafe { shanjie_engine_english_reading_preview(e, preview.as_mut_ptr(), capacity) } == 2);
+            assert!(preview[0] == 0 && preview[1..].iter().all(|&b| b == 42));
+        }
+        assert!(unsafe { shanjie_engine_english_reading_preview(e, preview.as_mut_ptr(), 10) } == 0);
+        assert!(unsafe { CStr::from_ptr(preview.as_ptr()).to_bytes() } == "ㄒ".as_bytes());
+        assert!(unsafe { shanjie_engine_reset(e, 1, &mut o) } == 0);
+        unsafe { shanjie_output_free(o) };
+        assert!(unsafe { shanjie_engine_set_english_first(e, 0, &mut o) } == 0);
+        unsafe { shanjie_output_free(o) };
+        o = sentinel();
         assert!(unsafe { shanjie_engine_set_english(e, 1, ptr::null_mut()) } == 1, "set_english out NULL");
         assert!(unsafe { shanjie_engine_set_english(ptr::null_mut(), 1, &mut o) } == 1 && o.is_null(), "set_english engine NULL");
         for v in [2, u32::MAX] {
