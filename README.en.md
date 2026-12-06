@@ -119,7 +119,7 @@ On v1.0.0 measured on a MacBook Air M1, replaying `dev302` gives **3.83 ms** per
 
 The optional macOS “未完成音節顯示原始按鍵” setting (off by default) shows raw keys before a syllable is completed, while keeping the existing Chinese conversion and candidate rules. Enter or leaving the input field commits the visible text. It applies to English mixing with the standard layout; see the [mixing specification](docs/spec/english-mixed.md#17-未完成音節顯示原始按鍵).
 
-Two independent macOS options default to off: basic vChewing-style punctuation shortcuts and candidates to the right of the cursor. The punctuation option adds `Ctrl+,` for ， and `Ctrl+'` for 、; see the [key specification](docs/spec/keys-and-composition.md#11-可選的唯音標點與右側選字).
+Three independent macOS options default to off: English-first mixed input, basic vChewing-style punctuation shortcuts, and candidates to the right of the cursor. The punctuation option adds `Ctrl+,` for ， and `Ctrl+'` for 、. English-first mode also offers an optional reading preview (off by default), such as ㄋㄧ alongside `su`. English-first input keeps BopoMola’s existing Chinese decoder and models; see the [mixing specification](docs/spec/english-mixed.md#18-英文優先中英混打實驗).
 
 The macOS Space preference can also commit text with a space, or insert an editable space within the composition. It defaults to the original rules. Space still confirms the first tone of an unfinished syllable; see the [key specification](docs/spec/keys-and-composition.md#113-空白鍵行為).
 

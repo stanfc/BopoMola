@@ -144,4 +144,8 @@ fn unfinished_range_tracks_the_display_without_mutating_state() {
     e.key(Key::new(KeyKind::Left)).unwrap();
     assert_eq!(keys(&mut e, "cl").preedit, "😀cl你");
     assert_eq!(e.unfinished_span(), (2, 2), "offsets are UTF-16, including the supplementary character");
+    e.reset(ResetMode::Discard);
+    e.set_english_first(true).unwrap();
+    keys(&mut e, "su");
+    assert_eq!(e.unfinished_span(), (0, 0), "an English run's phonetic projection is not a displayed syllable");
 }

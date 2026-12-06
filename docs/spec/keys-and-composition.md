@@ -613,6 +613,7 @@ Option 表（規則 1o；修飾鍵恰為 Option，或 Option 加 Shift）：
 
 - 兩種新選項在句中均插入空格並保留組字；句首也可插入。空組字時仍讓 App 正常處理空白，不為了空格另開組字。
 - 注音待完成時，空白先確認一聲；已開啟的候選窗仍沿用原本的空白翻頁／選取規則，↓ 仍可開窗。Control／Command 等組合鍵照原規則放行。數字層仍先按自己的規則決定未完成的數字與注音。
+- 英文優先下，兩種插空格選項對非單一音節的原文整段保留，不在空白鍵上切出注音後綴。例如 `helloai` 加空白保留 `helloai `；單一待調音節 `ai` 加空白仍完成 ㄇㄛ。Shift+Space 選原文與半形空格。原有選項維持先前的完成鍵判定；聲調鍵不因這項偏好改變，包括出貨英文表認得的 `pro4`。
 - 英文／ASCII 段的空白同樣依新選項提交或留在組字中，第一下即產生一個空格。句尾提交模式直接以原有 `take_commit` 送出畫面文字，再附加一個半形空格；不先插入空格 token，也不先結束開啟的原文段，避免重新解碼覆蓋已套用的 neural rerank。中間插入與可編輯空格維持原本的 token／解碼流程。提交沿用既有學習流程，保留單位上限觸發的前段提交，不重複送字；macOS 空白提交沿用 Enter 的有界重排等待。
 - 行為參考為唯音研究版本 `d10eccf2` 的 `kSpaceKeyBehaviorAgainstICB`、`effectiveSpaceKeyBehaviorAgainstICB`、`InputHandler_TriageInput`、`Typewriter_MixedAlphanumerical`，以及 `IH-MixedAlnum-057`／`IH-Composition-017` 等測試。唯音的值 0 是提交與空格，-1 是組字內空格，但混打時 -1 會視為 0；此處刻意將可編輯空格保留為獨立選項，不宣稱兩者在所有模式完全相同。沒有複製其實作或測試。
 

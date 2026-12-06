@@ -2,6 +2,8 @@
 
 這份寫的是現在的行為。
 
+英文優先的同步讀音預覽使用新增的唯讀函式 `shanjie_engine_english_reading_preview`；不更動 `ShanjieOutput` 結構。輸出寫進呼叫者持有的 UTF-8 緩衝區，不配置或轉移所有權，不需釋放。容量、錯誤碼與空字串語義見標頭；查詢不清除組字或讓背景工作過期。
+
 `shanjie_engine_unfinished_span` 唯讀查詢未完成注音在目前畫面上的 UTF-16 `(start, len)`，包含原始按鍵顯示，英文段除外；沒有未完成注音時兩者皆 0。任一參數為 NULL 回 1，非 NULL 的輸出在錯誤時歸零。不轉移記憶體所有權、不重新解碼、不改預測或重排工作；macOS 的瀏覽器首音節規則使用此範圍計數（`prediction.md` §9.2）。
 
 範圍：核心（`core`）對殼的 C 介面怎麼演進、怎麼回報錯誤、記憶體歸誰、哪些呼叫順序與預設值是約定。宣告和每個函式的語意以 `core/include/shanjie.h` 為準（標頭註解就是函式參考），實作在 `core/src/ffi.rs`；這份不重抄函式清單，只寫版本、回傳碼、所有權與相容規則。按鍵規則見 `docs/spec/keys-and-composition.md`，隱私規則 R2 的全文見 `docs/spec/privacy.md`，殼怎麼呼叫見 `docs/spec/macos-shell.md`，Windows 的使用方式見 `docs/spec/windows-tip.md`。
@@ -180,6 +182,7 @@
 | `set_candidate_length_cap` | 0 |
 | `set_english` | 0 |
 | `set_english_raw_preedit` | 0（未完成音節顯示原始按鍵；不改判定） |
+| `set_english_first` | 0（英文優先判定策略） |
 | `set_vchewing_punctuation` | 0（基本唯音標點快捷鍵） |
 | `set_candidate_forward` | 0（右側選字） |
 | `set_space_behavior` | 0（原有空白規則；1 提交與空格，2 可編輯空格；其他值回 2） |

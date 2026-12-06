@@ -479,6 +479,7 @@ static int run_english(const char *dir) {
   shanjie_output_free(o);
   {
     int32_t (*setters[])(ShanjieEngine *, uint32_t, ShanjieOutput **) = {
+      shanjie_engine_set_english_first,
       shanjie_engine_set_vchewing_punctuation,
       shanjie_engine_set_candidate_forward
     };
@@ -493,6 +494,16 @@ static int run_english(const char *dir) {
       CHECK(1049, setters[i](e, 0, &o) == 0 && o != 0);
       shanjie_output_free(o);
     }
+  }
+  {
+    char preview[10] = {'x'};
+    CHECK(1050, shanjie_engine_english_reading_preview(e, preview, 10) == 0 && preview[0] == 0);
+    CHECK(1051, shanjie_engine_english_reading_preview(e, 0, 10) == 1);
+    preview[0] = 'x';
+    CHECK(1052, shanjie_engine_english_reading_preview(0, preview, 10) == 1 && preview[0] == 0);
+    preview[0] = 'x';
+    CHECK(1053, shanjie_engine_english_reading_preview(e, preview, 0) == 2 && preview[0] == 'x');
+    CHECK(1054, shanjie_engine_english_reading_preview(e, preview, 9) == 2 && preview[0] == 0);
   }
   {
     uint32_t start = 42, len = 42;

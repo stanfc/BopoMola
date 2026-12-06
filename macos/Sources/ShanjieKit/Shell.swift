@@ -155,6 +155,8 @@ public final class MemoryLayoutStore: LayoutStore {
 @MainActor
 public protocol TypingBehaviorStore: AnyObject {
     var spaceBehavior: String? { get set }
+    var englishFirst: Bool? { get set }
+    var englishReadingPreview: Bool? { get set }
     var vchewingPunctuation: Bool? { get set }
     var candidateForward: Bool? { get set }
 }
@@ -162,10 +164,14 @@ public protocol TypingBehaviorStore: AnyObject {
 @MainActor
 public final class MemoryTypingBehaviorStore: TypingBehaviorStore {
     public var spaceBehavior: String?
+    public var englishFirst: Bool?
+    public var englishReadingPreview: Bool?
     public var vchewingPunctuation: Bool?
     public var candidateForward: Bool?
-    public init(vchewingPunctuation: Bool? = nil, candidateForward: Bool? = nil, spaceBehavior: String? = nil) {
+    public init(englishFirst: Bool? = nil, vchewingPunctuation: Bool? = nil, candidateForward: Bool? = nil, englishReadingPreview: Bool? = nil, spaceBehavior: String? = nil) {
         self.spaceBehavior = spaceBehavior
+        self.englishFirst = englishFirst
+        self.englishReadingPreview = englishReadingPreview
         self.vchewingPunctuation = vchewingPunctuation
         self.candidateForward = candidateForward
     }
@@ -723,6 +729,8 @@ public final class Shell {
     private let englishStore: EnglishStore
     private let typingBehaviorStore: TypingBehaviorStore
     private(set) var spaceBehavior = SpaceBehavior.original
+    private(set) var englishFirstOn = false
+    private(set) var englishReadingPreviewOn = false
     private(set) var vchewingPunctuationOn = false
     private(set) var candidateForwardOn = false
     /// zhen-mixed: the experimental English window (default on since docs/spec/english-mixed.md §1.1, §11; absent in the store is on, a saved off stays off); sent to every engine `build()` makes. Unlike the abbreviation
@@ -1031,8 +1039,9 @@ public final class Shell {
     /// The 中英混打（實驗） menu item and settings toggle, likewise: the standard layout (the core records no
     /// shadow in the Eten layout, docs/spec/english-mixed.md §1.2, so the switch would do nothing there). The checkmark still shows the choice.
     var englishEnabled: Bool { mode == .standard }
-    /// docs/spec/english-mixed.md §17: raw-key display needs the shadow record (standard layout, English mixing on, abbreviation off).
-    var englishRawPreeditEnabled: Bool { englishEnabled && englishOn && !abbreviationOn }
+    var englishFirstEnabled: Bool { englishEnabled && englishOn && !abbreviationOn }
+    var englishReadingPreviewEnabled: Bool { englishFirstEnabled && englishFirstOn }
+    var englishRawPreeditEnabled: Bool { englishFirstEnabled && !englishFirstOn }
     /// The adjacent-key checkbox of 模糊輸入: the core's neighbour table is the standard layout's keyboard, so bit 4 does nothing
     /// in the Eten layout and the checkbox is greyed there (the value is kept; docs/spec/decoder.md §6.1).
     var fuzzyAdjacentEnabled: Bool { mode == .standard }
@@ -1241,7 +1250,9 @@ public final class Shell {
         self.spacingStore = spacingStore
         spacingOn = spacingStore.spacing == true
         self.typingBehaviorStore = typingBehaviorStore
+        englishFirstOn = typingBehaviorStore.englishFirst ?? false
         spaceBehavior = SpaceBehavior(stored: typingBehaviorStore.spaceBehavior)
+        englishReadingPreviewOn = typingBehaviorStore.englishReadingPreview ?? false
         vchewingPunctuationOn = typingBehaviorStore.vchewingPunctuation ?? false
         candidateForwardOn = typingBehaviorStore.candidateForward ?? false
         self.englishStore = englishStore
@@ -1340,6 +1351,10 @@ public final class Shell {
 
     func applyAbbreviation(_ on: Bool) {
         if let o = owner { o.applyAbbreviation(on) } else { dropOnFailure(setAbbreviation(on)) }
+    }
+
+    func applyEnglishFirst(_ on: Bool) {
+        if let o = owner { o.applyEnglishFirst(on) } else { dropOnFailure(setEnglishFirst(on)) }
     }
 
     func applySpaceBehavior(_ behavior: SpaceBehavior) {
@@ -1504,11 +1519,33 @@ public final class Shell {
         return engine?.setAbbreviation(on)
     }
 
+    /// Settle the previous input strategy before applying this stored choice.
+    func setEnglishFirst(_ on: Bool) -> CoreResult? {
+        englishFirstOn = on
+        typingBehaviorStore.englishFirst = on
+        defer { changed() }
+        return engine?.setEnglishFirst(on)
+    }
+
     func setSpaceBehavior(_ behavior: SpaceBehavior) -> CoreResult? {
         spaceBehavior = behavior
         typingBehaviorStore.spaceBehavior = behavior.rawValue
         defer { changed() }
         return engine?.setSpaceBehavior(behavior)
+    }
+
+    /// A presentation-only preference: refresh the owning client's preview without settling or replaying input.
+    func setEnglishReadingPreview(_ on: Bool) {
+        englishReadingPreviewOn = on
+        typingBehaviorStore.englishReadingPreview = on
+        changed()
+        owner?.refreshEnglishReadingPreview()
+    }
+
+    func englishReadingPreview() -> String? {
+        guard englishReadingPreviewOn, englishReadingPreviewEnabled, !engineAscii,
+              let text = engine?.englishReadingPreview(), !text.isEmpty else { return nil }
+        return text
     }
 
     func setVchewingPunctuation(_ on: Bool) -> CoreResult? {
@@ -1971,6 +2008,9 @@ public final class Shell {
         if case .failed(let c) = e.setEnglish(englishOn) {
             Log.shell.error("shanjie_engine_set_english failed, code \(c)")
         }
+        if case .failed(let c) = e.setEnglishFirst(englishFirstOn) {
+            Log.shell.error("shanjie_engine_set_english_first failed, code \(c)")
+        }
         if case .failed(let c) = e.setVchewingPunctuation(vchewingPunctuationOn) {
             Log.shell.error("shanjie_engine_set_vchewing_punctuation failed, code \(c)")
         }
@@ -2169,13 +2209,13 @@ public final class Shell {
 
     /// The hint in the candidate window's place, in the prediction row's orientation. It is not a candidate list, so Page Up /
     /// Down see no vertical window (`verticalOpen` is false for the prediction row).
-    func showHint(lineRect: NSRect?, appearance: NSAppearance?) {
+    func showHint(_ text: String, lineRect: NSRect?, appearance: NSAppearance?) {
         shownVertical = candidateVertical ? VerticalLayout.predictions : 0
         candidateSelected = -1
         hintShown = true
         rowShown = false
         endPredWait()
-        panel.showHint(Self.englishRunHint, vertical: shownVertical, lineRect: lineRect, appearance: appearance, glassTint: glassTint)
+        panel.showHint(text, vertical: shownVertical, lineRect: lineRect, appearance: appearance, glassTint: glassTint)
     }
 
     func hideCandidates() {
@@ -2526,11 +2566,32 @@ public final class Session {
         }
     }
 
+    /// Show the display preference's snapshot in this session when it owns the composition.
+    func applyEnglishFirst(_ on: Bool) {
+        switch shell.setEnglishFirst(on) {
+        case .ok(let o)? where shell.owner === self: apply(o)
+        case .failed(let c)?: _ = fail(c)
+        default: break
+        }
+    }
+
     func applySpaceBehavior(_ behavior: SpaceBehavior) {
         switch shell.setSpaceBehavior(behavior) {
         case .ok(let o)? where shell.owner === self: apply(o)
         case .failed(let c)?: _ = fail(c)
         default: break
+        }
+    }
+
+    /// Redraw only a raw run's optional reading, never a candidate window or the client's marked text.
+    func refreshEnglishReadingPreview() {
+        guard shell.owner === self, let marked = sentMarked, marked.runLength > 0,
+              shell.englishReadingPreviewEnabled, !shell.engineAscii,
+              !shell.rowShown, shell.candidateSelected < 0 else { return }
+        if let text = shell.englishReadingPreview() {
+            showRunHint(text, start: marked.runStart)
+        } else {
+            shell.hideCandidates()
         }
     }
 
@@ -2844,13 +2905,15 @@ public final class Session {
         // decided, because the decision depends on whether one is coming.
         let took = takePred(seq: seq)
         if took == .failed { return }
-        // docs/spec/english-mixed.md §4.6: an open English run has no candidates, so the hint takes the window's place.
-        let hint = o.candidates.isEmpty && o.englishRunLength > 0
+        // docs/spec/english-mixed.md §4.6, §18: English-first input may show a reading preview, without instructions.
+        let englishRun = o.candidates.isEmpty && o.englishRunLength > 0
+        let firstRun = englishRun && shell.englishFirstOn && shell.englishFirstEnabled && !shell.engineAscii
+        let hint = firstRun ? shell.englishReadingPreview() : (englishRun ? Shell.englishRunHint : nil)
         // docs/spec/macos-shell.md §14.3: waiting for a row, an output without one leaves the previous row drawn (inert) when it took a new job, and when it took none
         // but the core still owes the row (a key it ate, a setting that changes the look): the job in hand applies later and draws the row. Anything else decides
         // the panel as ever (an output with a row, a window or a hint; nothing owed any more).
-        let rowless = o.candidates.isEmpty && !hint
-        let keeps = rowless && (took == .took ? shell.rowShown : shell.predWaiting && shell.engine?.predPending() == true)
+        let rowless = o.candidates.isEmpty && hint == nil
+        let keeps = rowless && !englishRun && (took == .took ? shell.rowShown : shell.predWaiting && shell.engine?.predPending() == true)
         if keeps {
             // the row on screen stays
         } else if rowless || hidesFirstSyllableRow(o) {
@@ -2862,17 +2925,8 @@ public final class Session {
             }
         } else {
             let cursor = Int(o.cursorUTF16)
-            if hint {
-                // Anchored at the run's start, asked once per run (the cursor moves a letter per key; the start does not).
-                let start = o.englishRunStart
-                let rect: NSRect?
-                if let a = shell.hintAnchor, a.start == start {
-                    rect = a.rect
-                } else {
-                    rect = client.lineRect(cursor: start)
-                    shell.hintAnchor = (start, rect)
-                }
-                shell.showHint(lineRect: rect, appearance: client.appearance)
+            if let hint {
+                showRunHint(hint, start: o.englishRunStart)
             } else {
                 shell.hintAnchor = nil
                 let rect: NSRect?
@@ -2889,6 +2943,18 @@ public final class Session {
         }
         if took == .took { shell.beginPredWait(seq: seq) }
         takeRerank()
+    }
+
+    private func showRunHint(_ text: String, start: Int) {
+        // Anchor at the run's start, asked once per run rather than after every typed letter.
+        let rect: NSRect?
+        if let a = shell.hintAnchor, a.start == start {
+            rect = a.rect
+        } else {
+            rect = client.lineRect(cursor: start)
+            shell.hintAnchor = (start, rect)
+        }
+        shell.showHint(text, lineRect: rect, appearance: client.appearance)
     }
 
     /// docs/spec/prediction.md §9.2, §9.4: a passive prediction row for the first syllable, in a browser, is not shown.

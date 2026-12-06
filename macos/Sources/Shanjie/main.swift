@@ -112,6 +112,14 @@ final class DefaultsTypingBehaviorStore: TypingBehaviorStore {
         get { UserDefaults.standard.string(forKey: "spaceBehavior") }
         set { UserDefaults.standard.set(newValue, forKey: "spaceBehavior") }
     }
+    var englishReadingPreview: Bool? {
+        get { UserDefaults.standard.object(forKey: "englishReadingPreview") as? Bool }
+        set { UserDefaults.standard.set(newValue, forKey: "englishReadingPreview") }
+    }
+    var englishFirst: Bool? {
+        get { UserDefaults.standard.object(forKey: "englishFirst") as? Bool }
+        set { UserDefaults.standard.set(newValue, forKey: "englishFirst") }
+    }
     var vchewingPunctuation: Bool? {
         get { UserDefaults.standard.object(forKey: "vchewingPunctuation") as? Bool }
         set { UserDefaults.standard.set(newValue, forKey: "vchewingPunctuation") }

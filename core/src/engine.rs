@@ -15,6 +15,7 @@ use crate::digits::DigitTable;
 use crate::english_next::EnglishTable;
 use crate::mixed::MixedTable;
 mod auto_english;
+mod english_first;
 mod space_behavior;
 mod typing_options;
 pub use auto_english::AutoEvent;
@@ -1257,7 +1258,8 @@ pub struct Engine {
     english: bool,
     /// Show an unfinished syllable's raw key record (default off); parsing and key dispatch are unchanged.
     english_raw_preedit: bool,
-    /// Opt-in typing options (docs/spec/keys-and-composition.md §11); independent of English mixing and the Windows key scheme.
+    /// Opt-in input strategies; independent of the legacy English mixing and Windows key scheme.
+    english_first: bool,
     vchewing_punctuation: bool,
     candidate_forward: bool,
     /// Key scheme 0 Space: 0 original rules, 1 commit plus space, 2 editable space.
@@ -1304,6 +1306,8 @@ pub struct Engine {
     pend_dup: u32,
     pend_rev: bool,
     pend_plain: bool,
+    /// A numeric parser's unfinished tail stays with that parser after Down/Enter ends its run; display still follows the raw-key preference.
+    pend_from_digits: bool,
     /// The token the comparison made at Space, for the Esc right after it: (position, the keys typed, the syllable they are today). Lives as `last_short` does.
     last_auto: Option<(usize, String, String)>,
     la_now: Option<(usize, String, String)>,
@@ -2052,6 +2056,7 @@ impl Engine {
             rerank_job: None,
             english: false,
             english_raw_preedit: false,
+            english_first: false,
             vchewing_punctuation: false,
             candidate_forward: false,
             space_behavior: 0,
@@ -2073,6 +2078,7 @@ impl Engine {
             pend_dup: 0,
             pend_rev: false,
             pend_plain: false,
+            pend_from_digits: false,
             last_auto: None,
             la_now: None,
             auto_point: None,
@@ -3377,6 +3383,10 @@ impl Engine {
         if self.ascii == on {
             return self.handled();
         }
+        if on && self.first_active() && !self.run.is_empty() {
+            // The phonetic suffix is only a projection of the full raw run; preserve that run on a Shift toggle.
+            self.clear_pend();
+        }
         self.ascii = on;
         if !on {
             return self.settle_run();
@@ -3576,7 +3586,7 @@ impl Engine {
     /// docs/spec/english-mixed.md §5.3: the English token at `at` goes and an English run opens there, holding its text without the last letter (a
     /// one-letter token just goes). The run opens before the removal, so the decode splits at it (docs/spec/english-mixed.md §4.7).
     fn reopen_token(&mut self, at: usize) -> Result<(), EngineError> {
-        let typed = english_of(&self.syls[at]).unwrap_or_default();
+        let typed = english_of(&self.syls[at]).or_else(|| self.first_literal_at(at)).unwrap_or_default();
         let word = self.fixed.iter().find(|f| f.start == at).map_or(typed, |f| f.word.as_str());
         // docs/spec/english-mixed.md §5.3: a writing the table put there goes back to what was typed, so taking a letter and typing
         // it again ends as the first time did (`ChatGPT` reopens as `Chatgp`, never `ChatGP`). Any other text is one the user chose
@@ -4149,6 +4159,7 @@ impl Engine {
 
     fn clear_pend(&mut self) {
         self.pend = [None; 3];
+        self.pend_from_digits = false;
         self.pend_tone = None;
         self.pend_prev.clear();
         self.clear_shadow();
@@ -4918,12 +4929,12 @@ impl Engine {
         Some(f(st.capped.predict_index(&st.lm), &st.lm, st.lm.scoring(self.profile)))
     }
 
-    /// What sits at the cursor in `shown`: the open English run, the raw keys of the unfinished syllable (raw preedit), or its
+    /// What sits at the cursor in `shown`: the open English run, the raw keys of the unfinished syllable (raw preedit, English-first), or its
     /// Zhuyin. `active_span` measures the unfinished part with this same string.
     fn unfinished(&self) -> String {
         if !self.run.is_empty() {
             self.run.clone() // docs/spec/english-mixed.md §4.1: the English run sits at the cursor
-        } else if self.english_raw_preedit && self.shadow_on() && !self.pend_plain
+        } else if (self.english_raw_preedit || self.first_active()) && self.shadow_on() && !self.pend_plain
             && !self.typed.is_empty() && self.typed.len() < ENGLISH_RECORD_MAX {
             // A full record may have dropped later keys; do not display or commit that truncated string.
             let mut raw = self.typed.clone();
@@ -5729,6 +5740,11 @@ impl Engine {
         self.catch_up_pred();
         // Every other change clears the row; the rules below that recompute or keep it say so.
         let old = std::mem::take(&mut self.pred);
+        if self.first_active() && self.cands.is_none() {
+            if let Some(out) = self.first_key(k)? {
+                return Ok(out);
+            }
+        }
         if k.kind == KeyKind::Tab && m == 0 && !old.is_empty() && self.cands.is_none() {
             self.pred = old;
             self.pred_sel = Some(0);
@@ -5808,6 +5824,11 @@ impl Engine {
         // 3-8: candidates open.
         if self.cands.is_some() && self.candidate_key(k)? {
             return self.chosen();
+        }
+        if self.first_active() {
+            if let Some(out) = self.first_key(k)? {
+                return Ok(out);
+            }
         }
         // docs/spec/english-mixed.md §7.4: a digit-alphabet key with nothing unfinished opens a run.
         if let Some(o) = self.digit_start(k)? {
@@ -5951,7 +5972,8 @@ impl Engine {
             KeyKind::End => self.cursor = n,
             // docs/spec/english-mixed.md §5.3 (English mixing on): the unit before the cursor is an English token. It goes and its
             // text without the last letter becomes an English run there (a one-letter token just goes).
-            KeyKind::Backspace if self.cursor > 0 && self.shadow_on() && english_of(&self.syls[self.cursor - 1]).is_some() => {
+            KeyKind::Backspace if self.cursor > 0 && self.shadow_on()
+                && (english_of(&self.syls[self.cursor - 1]).is_some() || self.first_literal_at(self.cursor - 1).is_some()) => {
                 self.reopen_token(self.cursor - 1)?;
             }
             KeyKind::Backspace if self.cursor > 0 => {
@@ -6580,7 +6602,8 @@ impl Engine {
     /// docs/spec/english-mixed.md §5.4: whether unit `i` is an English token or a space unit, the two a Space after it types a space for.
     /// docs/spec/english-mixed.md §7.4 adds the digit-string token (and a space unit), when the digit feature is on.
     fn breaks_with_space(&self, i: usize) -> bool {
-        (self.shadow_on() && english_or_space(&self.syls[i])) || (self.digits_active() && (digit_of(&self.syls[i]).is_some() || is_space_unit(&self.syls[i])))
+        self.first_literal_at(i).is_some() || (self.shadow_on() && english_or_space(&self.syls[i]))
+            || (self.digits_active() && (digit_of(&self.syls[i]).is_some() || is_space_unit(&self.syls[i])))
     }
 
     /// Shift-toggle: whether unit `i` is one a Space types a space after in the ASCII state: an English token, a space unit, a digit
@@ -6614,7 +6637,7 @@ impl Engine {
             if is_space_unit(&self.syls[touching]) {
                 return; // docs/spec/english-mixed.md §5.4: a space unit has no list
             }
-            if let Some(word) = english_of(&self.syls[touching]) {
+            if let Some(word) = english_of(&self.syls[touching]).or_else(|| self.first_literal_at(touching)) {
                 // docs/spec/english-mixed.md §5.2: right after an English token, its writings starting from the text it has now;
                 // the punctuation table is not asked. A token a revert made adds the Chinese item of the syllable it remembers.
                 let f = self.fixed.iter().find(|f| f.start == touching);

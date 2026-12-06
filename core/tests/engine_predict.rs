@@ -3499,13 +3499,14 @@ fn abbreviation_behind_an_english_word_gives_the_english_follower_row() {
     assert_eq!(got, abbr_mix_oracle(&e, "我說", "ㄕㄨ", true));
 }
 
-/// vChewing punctuation: Ctrl+<symbol> runs before the entered row sees the key, so it must take the row with it.
+/// English-first, vChewing punctuation: Ctrl+<symbol> runs before the entered row sees the key, so it must take the row with it.
 /// Before the fix the row stayed entered on the old prediction, and Enter then replaced the composition with that item instead of committing.
 #[test]
 fn review_regression_ctrl_punctuation_leaves_the_entered_row() {
     let mut e = engine();
     e.set_english(true).unwrap();
     e.set_english_overwrite(false).unwrap();
+    e.set_english_first(true).unwrap();
     e.set_vchewing_punctuation(true).unwrap();
     let o = send(&mut e, "su3".chars().map(|c| Key::ch(c, 0)).collect());
     assert!(o.preedit == "你" && !o.candidates.is_empty(), "premise: 你 has a prediction row");

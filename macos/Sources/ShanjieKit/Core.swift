@@ -275,6 +275,12 @@ final class CoreEngine {
         return Self.take(shanjie_engine_set_tone3(handle, on ? 1 : 0, &out), out)
     }
 
+    /// Opt-in English-first arbitration; uses the existing decoder after accepting a reading.
+    func setEnglishFirst(_ on: Bool) -> CoreResult {
+        var out: UnsafeMutablePointer<ShanjieOutput>?
+        return Self.take(shanjie_engine_set_english_first(handle, on ? 1 : 0, &out), out)
+    }
+
     func setSpaceBehavior(_ behavior: SpaceBehavior) -> CoreResult {
         var out: UnsafeMutablePointer<ShanjieOutput>?
         return Self.take(shanjie_engine_set_space_behavior(handle, behavior.code, &out), out)
@@ -291,6 +297,19 @@ final class CoreEngine {
         return (Int(start), Int(length))
     }
 
+    /// Reads the current trusted reading without changing composition or prediction work.
+    func englishReadingPreview() -> String? {
+        var text = [CChar](repeating: 0, count: 10)
+        let code = text.withUnsafeMutableBufferPointer {
+            shanjie_engine_english_reading_preview(handle, $0.baseAddress, UInt32($0.count))
+        }
+        if code != 0 {
+            Log.shell.error("shanjie_engine_english_reading_preview failed, code \(code)")
+            return nil
+        }
+        return text.withUnsafeBufferPointer { String(cString: $0.baseAddress!) }
+    }
+
     func setVchewingPunctuation(_ on: Bool) -> CoreResult {
         var out: UnsafeMutablePointer<ShanjieOutput>?
         return Self.take(shanjie_engine_set_vchewing_punctuation(handle, on ? 1 : 0, &out), out)
@@ -301,7 +320,7 @@ final class CoreEngine {
         return Self.take(shanjie_engine_set_candidate_forward(handle, on ? 1 : 0, &out), out)
     }
 
-    /// Display unfinished syllables as raw keys without changing arbitration (docs/spec/english-mixed.md §17).
+    /// Display unfinished syllables as raw keys without changing arbitration (PR A).
     func setEnglishRawPreedit(_ on: Bool) -> CoreResult {
         var out: UnsafeMutablePointer<ShanjieOutput>?
         return Self.take(shanjie_engine_set_english_raw_preedit(handle, on ? 1 : 0, &out), out)

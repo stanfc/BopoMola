@@ -89,7 +89,11 @@ public final class SettingsModel: ObservableObject {
     /// the menu item (false: the toggle is greyed, the setting kept).
     @Published public private(set) var english = false
     @Published public private(set) var englishEnabled = true
+    @Published public private(set) var englishFirst = false
     @Published public private(set) var spaceBehavior = SpaceBehavior.original
+    @Published public private(set) var englishFirstEnabled = false
+    @Published public private(set) var englishReadingPreview = false
+    @Published public private(set) var englishReadingPreviewEnabled = false
     @Published public private(set) var vchewingPunctuation = false
     @Published public private(set) var candidateForward = false
     @Published public private(set) var englishRawPreedit = false
@@ -203,7 +207,11 @@ public final class SettingsModel: ObservableObject {
         spacing = shell.spacingOn
         english = shell.englishOn
         englishEnabled = shell.englishEnabled
+        englishFirst = shell.englishFirstOn
         spaceBehavior = shell.spaceBehavior
+        englishFirstEnabled = shell.englishFirstEnabled
+        englishReadingPreview = shell.englishReadingPreviewOn
+        englishReadingPreviewEnabled = shell.englishReadingPreviewEnabled
         vchewingPunctuation = shell.vchewingPunctuationOn
         candidateForward = shell.candidateForwardOn
         englishRawPreedit = shell.englishRawPreeditOn
@@ -278,7 +286,9 @@ public final class SettingsModel: ObservableObject {
     public func setBrowserFirstSyllable(_ on: Bool) { shell.setBrowserFirstSyllable(on) }
     public func setEnglish(_ on: Bool) { shell.applyEnglish(on) }
     public func setEnglishRawPreedit(_ on: Bool) { shell.applyEnglishRawPreedit(on) }
+    public func setEnglishFirst(_ on: Bool) { shell.applyEnglishFirst(on) }
     public func setSpaceBehavior(_ behavior: SpaceBehavior) { shell.applySpaceBehavior(behavior) }
+    public func setEnglishReadingPreview(_ on: Bool) { shell.setEnglishReadingPreview(on) }
     public func setVchewingPunctuation(_ on: Bool) { shell.applyVchewingPunctuation(on) }
     public func setCandidateForward(_ on: Bool) { shell.applyCandidateForward(on) }
     /// One checkbox of 模糊輸入: `bit` is a bit of the flags (0-3 the pairs, 4 the adjacent-key slips, 5 the one-symbol typos).

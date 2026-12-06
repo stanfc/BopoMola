@@ -188,18 +188,53 @@ fn review_regression_space_commits_the_applied_rerank_without_another_decode() {
     let syls = row(12);
     let expected = expect(&model, &syls, "<s>", End::Eos, "");
     assert!(expected.pick != 0, "premise: the toy model changes the displayed text");
+    for (first, raw, ascii) in [(false, false, false), (true, false, false), (true, true, false), (true, true, true)] {
+        for modifiers in [0, MOD_SHIFT] {
+            let mut e = engine_with(Some(&model));
+            e.set_english(first).unwrap();
+            e.set_english_first(first).unwrap();
+            e.set_space_behavior(1).unwrap();
+            type_syls(&mut e, &syls);
+            let mut shown = cycle(&mut e).expect("the rerank changes the display").preedit;
+            assert!(shown == expected.surfaces[expected.pick]);
+            if raw {
+                if ascii { e.set_ascii(true).unwrap(); }
+                for c in "hello".chars() { shown = e.key(Key::ch(c, 0)).unwrap().preedit; }
+                assert!(shown == format!("{}hello", expected.surfaces[expected.pick]), "raw input keeps the applied text visible");
+            }
+            let decodes = e.decodes();
+            let out = e.key(Key { kind: KeyKind::Space, ch: '\0', modifiers }).unwrap();
+            assert!(out.commit == format!("{shown} "), "Space must commit exactly the displayed rerank and raw input");
+            assert!(out.preedit.is_empty() && out.candidates.is_empty());
+            assert!(e.decodes() == decodes, "committing Space must not decode again");
+            assert!(e.take_rerank_job().is_none());
+            assert!(e.reset(ResetMode::Commit).commit.is_empty(), "the composition was committed only once");
+        }
+    }
+}
+
+/// English-first: Enter with a raw run open commits the applied rerank and the run as shown. Before the fix it ended the run as a token
+/// first, which decoded again and sent the n-gram text instead of the reranked one.
+#[test]
+fn review_regression_enter_commits_the_applied_rerank_with_an_english_first_run() {
+    let model = rerank_model();
+    let syls = row(12);
+    let expected = expect(&model, &syls, "<s>", End::Eos, "");
+    assert!(expected.pick != 0, "premise: the toy model changes the displayed text");
     for modifiers in [0, MOD_SHIFT] {
         let mut e = engine_with(Some(&model));
-        e.set_space_behavior(1).unwrap();
+        e.set_english(true).unwrap();
+        e.set_english_first(true).unwrap();
         type_syls(&mut e, &syls);
-        let shown = cycle(&mut e).expect("the rerank changes the display").preedit;
-        assert!(shown == expected.surfaces[expected.pick]);
+        cycle(&mut e).expect("the rerank changes the display");
+        let mut shown = String::new();
+        for c in "su".chars() { shown = e.key(Key::ch(c, 0)).unwrap().preedit; }
+        assert!(shown == format!("{}su", expected.surfaces[expected.pick]), "the raw run sits after the applied text");
         let decodes = e.decodes();
-        let out = e.key(Key { kind: KeyKind::Space, ch: '\0', modifiers }).unwrap();
-        assert!(out.commit == format!("{shown} "), "Space must commit exactly the displayed rerank");
-        assert!(out.preedit.is_empty() && out.candidates.is_empty());
-        assert!(e.decodes() == decodes, "committing Space must not decode again");
-        assert!(e.take_rerank_job().is_none());
+        let out = e.key(Key { kind: KeyKind::Enter, ch: '\0', modifiers }).unwrap();
+        assert!(out.commit == shown, "Enter must commit exactly the displayed rerank and raw run");
+        assert!(out.handled == (modifiers == 0), "Shift+Enter still passes the line break on");
+        assert!(out.preedit.is_empty() && e.decodes() == decodes, "committing Enter must not decode again");
         assert!(e.reset(ResetMode::Commit).commit.is_empty(), "the composition was committed only once");
     }
 }

@@ -616,8 +616,10 @@ IMK 對每個 client 各建一個 controller，但引擎只有一個。殼用 `w
 
 ## 15. 可選打字習慣
 
-`TypingBehaviorStore` 將 `vchewingPunctuation`、`candidateForward` 兩個獨立的可選布林偏好交給 Shell，未存值一律關閉。App 使用 `DefaultsTypingBehaviorStore`，測試使用 `MemoryTypingBehaviorStore`，不更動真實偏好。設定頁透過擁有者 Session 套用核心快照；同步建立與背景詞包引擎換上時都由 `setUp` 重送設定。
+`TypingBehaviorStore` 將 `englishFirst`、`vchewingPunctuation`、`candidateForward` 三個獨立的可選布林偏好交給 Shell，未存值一律關閉。App 使用 `DefaultsTypingBehaviorStore`，測試使用 `MemoryTypingBehaviorStore`，不更動真實偏好。設定頁透過擁有者 Session 套用核心快照；同步建立與背景詞包引擎換上時都由 `setUp` 重送三項設定。英文優先只在標準排列、中英混打開、可省略韻母關時允許操作，其餘狀態保留值但不生效。英文優先啟用時，`english-mixed.md` §17 的純顯示選項停用操作，原儲存值不變。
 
-詳細契約見 `keys-and-composition.md` §11。整合案例在 `TypingBehaviorShellTests`。
+詳細契約見 `english-mixed.md` §18 與 `keys-and-composition.md` §11。整合案例在 `TypingBehaviorShellTests`。
+
+「同步注音預覽」由同一個 store 的 `englishReadingPreview` 儲存，未存值為關閉。此項是殼的顯示偏好，沒有核心開關，也不影響引擎建置。只有英文優先啟用且可用時允許操作；不支援的排列保留值。設定切換直接重畫擁有者的讀音提示，不重送 marked text、不提交、不重播按鍵，也不改候選窗。每個輸入快照在無候選的未定英文段上，依偏好查詢核心的唯讀讀音；空讀音則收起。提示沿用英文段起點的定位與外觀，不能點選，中文候選窗出現時讓位。關閉時維持安靜的行內組字。
 
 「空白鍵行為」使用 `SpaceBehavior` 三選一，`TypingBehaviorStore.spaceBehavior` 儲存字串；缺值或未知字串為 `.original`。`SettingsModel` 透過擁有者套用設定快照，`setUp` 在同步或背景重建後重送設定。`.commit` 的普通／Shift 空白沿用 Enter 的有界重排等待，以目前中文結果提交；不在 setter 中送字。規則與唯音行為差異見 `keys-and-composition.md` §11.3。
