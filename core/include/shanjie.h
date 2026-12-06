@@ -396,6 +396,13 @@ int32_t shanjie_engine_set_vchewing_punctuation(ShanjieEngine *engine, uint32_t 
 // Codes and snapshot ownership are as set_english_raw_preedit; settings survive reset.
 int32_t shanjie_engine_set_candidate_forward(ShanjieEngine *engine, uint32_t enabled, ShanjieOutput **out);
 
+// Space in key scheme 0: 0 original rules (default), 1 commit text plus one half-width space at the end,
+// 2 insert one half-width space in the editable composition. Both new choices keep editing in the middle.
+// Unfinished readings and open candidates keep their existing Space handling. Key scheme 1 ignores this preference.
+// 0 success with a snapshot, 1 NULL engine/out, 2 behavior > 2 (no change), 4 internal error.
+// Changing the preference does not commit or close a candidate window; resets retain it. Output ownership as set_key_scheme.
+int32_t shanjie_engine_set_space_behavior(ShanjieEngine *engine, uint32_t behavior, ShanjieOutput **out);
+
 // fuzzy input (docs/spec/decoder.md §6): set_fuzzy flags are bits 0-3 the four sound pairs (ㄣ/ㄥ, ㄓ/ㄗ, ㄔ/ㄘ, ㄕ/ㄙ, in that order)
 //   bit 4 the adjacent-key slips and bit 5 the one-symbol slips (docs/spec/decoder.md §6); any other bit returns 2 with the state unchanged. Default 0 at engine creation, and 0 changes
 //   nothing. The codes and the snapshot (handled 1, commit "") are those of set_english; the composition is recomputed, so the

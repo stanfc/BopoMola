@@ -773,6 +773,37 @@ pub unsafe extern "C" fn shanjie_engine_set_key_scheme(
     rc
 }
 
+/// Optional Space behavior: 0 original, 1 commit plus space, 2 editable space. Invalid values leave state unchanged.
+///
+/// # Safety
+/// `engine` is NULL or a live handle; `out` is NULL or valid for one pointer write.
+#[no_mangle]
+pub unsafe extern "C" fn shanjie_engine_set_space_behavior(
+    engine: *mut ShanjieEngine,
+    behavior: u32,
+    out: *mut *mut ShanjieOutput,
+) -> i32 {
+    let rc = guard(|| {
+        // SAFETY: forwarded caller contract.
+        if !unsafe { clear_out(out) } || engine.is_null() {
+            return SHANJIE_ERR_NULL;
+        }
+        // SAFETY: live handle, single-threaded use (docs/spec/c-abi.md §1).
+        let e = unsafe { &mut (*engine).0 };
+        match e.set_space_behavior(behavior) {
+            // SAFETY: `out` checked non-NULL above.
+            Ok(Some(o)) => unsafe { emit(o, out) },
+            Ok(None) => SHANJIE_ERR_INVALID,
+            Err(_) => SHANJIE_ERR_INTERNAL,
+        }
+    });
+    if rc == SHANJIE_ERR_INTERNAL {
+        // SAFETY: forwarded caller contract.
+        unsafe { discard(engine) };
+    }
+    rc
+}
+
 /// docs/spec/c-abi.md, docs/spec/keys-and-composition.md §4.1.1. `on` 0 (default) or 1: whether a vertical candidate window opened under
 /// `key_scheme == 1` expands into 3×9 columns on `Tab` / `Shift+Tab` / `Right` when `total > 9`. Latched at window open (`Cands::win_expand`);
 /// any other value changes nothing and returns 2.
@@ -3095,6 +3126,17 @@ mod tests {
         }
         let dir = tiny_dir("english", "ㄒㄧㄣ 鑫 -1.0\nㄋㄠ 鬧 -1.0\n".as_bytes());
         let e = new_engine(&dir, 0);
+        let mut space_out = sentinel();
+        assert!(unsafe { shanjie_engine_set_space_behavior(ptr::null_mut(), 1, &mut space_out) } == 1 && space_out.is_null());
+        assert!(unsafe { shanjie_engine_set_space_behavior(e, 1, ptr::null_mut()) } == 1);
+        for v in [3, u32::MAX] {
+            space_out = sentinel();
+            assert!(unsafe { shanjie_engine_set_space_behavior(e, v, &mut space_out) } == 2 && space_out.is_null());
+        }
+        for v in [1, 2, 0] {
+            assert!(unsafe { shanjie_engine_set_space_behavior(e, v, &mut space_out) } == 0 && !space_out.is_null());
+            unsafe { shanjie_output_free(space_out) };
+        }
         // Additive opt-in settings have the same ownership and validation contract.
         for setter in [shanjie_engine_set_vchewing_punctuation, shanjie_engine_set_candidate_forward] {
             let mut o = sentinel();

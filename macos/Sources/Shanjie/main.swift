@@ -108,6 +108,10 @@ final class DefaultsSpacingStore: SpacingStore {
 
 @MainActor
 final class DefaultsTypingBehaviorStore: TypingBehaviorStore {
+    var spaceBehavior: String? {
+        get { UserDefaults.standard.string(forKey: "spaceBehavior") }
+        set { UserDefaults.standard.set(newValue, forKey: "spaceBehavior") }
+    }
     var vchewingPunctuation: Bool? {
         get { UserDefaults.standard.object(forKey: "vchewingPunctuation") as? Bool }
         set { UserDefaults.standard.set(newValue, forKey: "vchewingPunctuation") }

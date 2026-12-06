@@ -601,4 +601,19 @@ Option 表（規則 1o；修飾鍵恰為 Option，或 Option 加 Shift）：
 - 切換選字位置時關掉已開候選窗、不選字，避免把上一個方向的候選套到新跨度。
 - 已確認的英文 token 仍可選大小寫；跨越游標左側英文與中文的混合詞／拆詞還原候選不加入右側清單。尚未完成音節的 ↓ 規則仍走原有流程。
 
-驗證：C ABI 設定回傳碼與 `TypingBehaviorShellTests`；Ctrl 標點的回歸案例在 `engine_predict.rs` 的 `review_regression_ctrl_punctuation_leaves_the_entered_row`，右側未完成音節的回歸案例在 `engine_predict.rs` 與 `engine_pred_async.rs`。
+### 11.3 空白鍵行為
+
+`set_space_behavior`／C ABI `shanjie_engine_set_space_behavior`，macOS 字串偏好 `spaceBehavior`。僅調整按鍵習慣 0，按鍵習慣 1 沿用微軟規則。設定切換不提交文字、不關閉現有候選窗；reset 與引擎重建保留偏好。缺值或未知偏好回到原有規則。
+
+| 設定 | 核心值／偏好 | 沒有未完成音節與候選窗時，句尾按空白 |
+|---|---|---|
+| 原有規則（中文選字） | 0／`original`，預設 | 中文開候選窗；英文與數字等特殊單位依原規則 |
+| 提交文字並插入空格 | 1／`commit` | 將目前組字及一個半形空格交給 App，清空組字 |
+| 組字內插入空格（仍可選字） | 2／`compose` | 在組字區插入一個半形空格，前文仍可移動游標、↓ 選字 |
+
+- 兩種新選項在句中均插入空格並保留組字；句首也可插入。空組字時仍讓 App 正常處理空白，不為了空格另開組字。
+- 注音待完成時，空白先確認一聲；已開啟的候選窗仍沿用原本的空白翻頁／選取規則，↓ 仍可開窗。Control／Command 等組合鍵照原規則放行。數字層仍先按自己的規則決定未完成的數字與注音。
+- 英文／ASCII 段的空白同樣依新選項提交或留在組字中，第一下即產生一個空格。句尾提交模式直接以原有 `take_commit` 送出畫面文字，再附加一個半形空格；不先插入空格 token，也不先結束開啟的原文段，避免重新解碼覆蓋已套用的 neural rerank。中間插入與可編輯空格維持原本的 token／解碼流程。提交沿用既有學習流程，保留單位上限觸發的前段提交，不重複送字；macOS 空白提交沿用 Enter 的有界重排等待。
+- 行為參考為唯音研究版本 `d10eccf2` 的 `kSpaceKeyBehaviorAgainstICB`、`effectiveSpaceKeyBehaviorAgainstICB`、`InputHandler_TriageInput`、`Typewriter_MixedAlphanumerical`，以及 `IH-MixedAlnum-057`／`IH-Composition-017` 等測試。唯音的值 0 是提交與空格，-1 是組字內空格，但混打時 -1 會視為 0；此處刻意將可編輯空格保留為獨立選項，不宣稱兩者在所有模式完全相同。沒有複製其實作或測試。
+
+驗證：`core/tests/engine_space_behavior.rs`、`engine_rerank.rs` 的 `review_regression_space_commits_the_applied_rerank_without_another_decode`、C ABI 設定回傳碼與 `TypingBehaviorShellTests`。右側未完成音節的回歸案例另在 `engine_predict.rs` 與 `engine_pred_async.rs`。

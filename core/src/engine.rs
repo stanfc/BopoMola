@@ -15,6 +15,7 @@ use crate::digits::DigitTable;
 use crate::english_next::EnglishTable;
 use crate::mixed::MixedTable;
 mod auto_english;
+mod space_behavior;
 mod typing_options;
 pub use auto_english::AutoEvent;
 use crate::english_auto::{AutoTable, Params as AutoParams};
@@ -1259,6 +1260,8 @@ pub struct Engine {
     /// Opt-in typing options (docs/spec/keys-and-composition.md §11); independent of English mixing and the Windows key scheme.
     vchewing_punctuation: bool,
     candidate_forward: bool,
+    /// Key scheme 0 Space: 0 original rules, 1 commit plus space, 2 editable space.
+    space_behavior: u8,
     /// docs/spec/english-mixed.md §2, §3.1: the keycap that put the symbol now in each column of the unfinished syllable, with its arrival rank
     /// (zhen-reapply: with the reversal guard on a key can go into a column before a filled one, so every English text reads the keys in
     /// the order typed, not the column order; a key that replaces a column's key is the newest). Recorded only where `shadow_on`, so it
@@ -2051,6 +2054,7 @@ impl Engine {
             english_raw_preedit: false,
             vchewing_punctuation: false,
             candidate_forward: false,
+            space_behavior: 0,
             shadow_key: [None; 3],
             typed: String::new(),
             english_overwrite: true,
@@ -4086,6 +4090,9 @@ impl Engine {
                 Ok(self.view(true, commit))
             }
             KeyKind::Space => {
+                if self.space_active() {
+                    return self.space_after_run();
+                }
                 let commit = self.end_run()?;
                 Ok(self.view(true, commit))
             }
@@ -5662,7 +5669,7 @@ impl Engine {
         // Space with no run open, right after a token unit (English token, space unit, digit token, or a half-width mark of this branch),
         // types a space unit as rule 16a does after an English token; with a run open it ends the run (the next Space types the space).
         if self.ascii && k.kind == KeyKind::Space && m == 0 && self.ascii_on() && self.run.is_empty() && self.cands.is_none()
-            && self.pred_sel.is_none() && self.drun.is_none() && self.cursor > 0 && self.is_ascii_token(self.cursor - 1)
+            && !self.space_active() && self.pred_sel.is_none() && self.drun.is_none() && self.cursor > 0 && self.is_ascii_token(self.cursor - 1)
         {
             self.clear_pred();
             self.pred_dirty = true;
@@ -5909,6 +5916,7 @@ impl Engine {
         }
         let n = self.syls.len();
         match k.kind {
+            KeyKind::Space if self.space_active() => return self.space_after_text(String::new()),
             // docs/spec/english-mixed.md §5.4 (English mixing on): Space right after an English token or a space unit types a space.
             KeyKind::Space if self.cursor > 0 && self.breaks_with_space(self.cursor - 1) => {
                 self.pred_dirty = true; // docs/spec/english-mixed.md §8: the row behind English reaches the space unit (empty without the table, as before)

@@ -182,6 +182,7 @@
 | `set_english_raw_preedit` | 0（未完成音節顯示原始按鍵；不改判定） |
 | `set_vchewing_punctuation` | 0（基本唯音標點快捷鍵） |
 | `set_candidate_forward` | 0（右側選字） |
+| `set_space_behavior` | 0（原有空白規則；1 提交與空格，2 可編輯空格；其他值回 2） |
 | `set_english_overwrite` | 1 |
 | `set_english_key_order` | 1 |
 | `set_english_reversal_guard` | 1 |

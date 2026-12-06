@@ -154,15 +154,18 @@ public final class MemoryLayoutStore: LayoutStore {
 /// Optional typing behaviors are stored independently; absent values keep all legacy behavior.
 @MainActor
 public protocol TypingBehaviorStore: AnyObject {
+    var spaceBehavior: String? { get set }
     var vchewingPunctuation: Bool? { get set }
     var candidateForward: Bool? { get set }
 }
 
 @MainActor
 public final class MemoryTypingBehaviorStore: TypingBehaviorStore {
+    public var spaceBehavior: String?
     public var vchewingPunctuation: Bool?
     public var candidateForward: Bool?
-    public init(vchewingPunctuation: Bool? = nil, candidateForward: Bool? = nil) {
+    public init(vchewingPunctuation: Bool? = nil, candidateForward: Bool? = nil, spaceBehavior: String? = nil) {
+        self.spaceBehavior = spaceBehavior
         self.vchewingPunctuation = vchewingPunctuation
         self.candidateForward = candidateForward
     }
@@ -445,6 +448,21 @@ public enum PunctLayout: String, CaseIterable, Sendable {
     var code: UInt32 { self == .mcbopomofo ? 1 : 0 }
 }
 
+/// Space after finished text: the original rules, immediate commit, or editable insertion.
+public enum SpaceBehavior: String, CaseIterable, Sendable {
+    case original, commit, compose
+
+    public init(stored: String?) { self = stored.flatMap(SpaceBehavior.init(rawValue:)) ?? .original }
+
+    var code: UInt32 {
+        switch self {
+        case .original: 0
+        case .commit: 1
+        case .compose: 2
+        }
+    }
+}
+
 /// 語意校正的強度 (docs/spec/semantic-rerank.md §8.2): stored by raw value; `code` is the C ABI's level, fixed per case.
 public enum RerankLevel: String, CaseIterable, Sendable {
     case conservative
@@ -704,6 +722,7 @@ public final class Shell {
     private(set) var spacingOn = false
     private let englishStore: EnglishStore
     private let typingBehaviorStore: TypingBehaviorStore
+    private(set) var spaceBehavior = SpaceBehavior.original
     private(set) var vchewingPunctuationOn = false
     private(set) var candidateForwardOn = false
     /// zhen-mixed: the experimental English window (default on since docs/spec/english-mixed.md §1.1, §11; absent in the store is on, a saved off stays off); sent to every engine `build()` makes. Unlike the abbreviation
@@ -1222,6 +1241,7 @@ public final class Shell {
         self.spacingStore = spacingStore
         spacingOn = spacingStore.spacing == true
         self.typingBehaviorStore = typingBehaviorStore
+        spaceBehavior = SpaceBehavior(stored: typingBehaviorStore.spaceBehavior)
         vchewingPunctuationOn = typingBehaviorStore.vchewingPunctuation ?? false
         candidateForwardOn = typingBehaviorStore.candidateForward ?? false
         self.englishStore = englishStore
@@ -1320,6 +1340,10 @@ public final class Shell {
 
     func applyAbbreviation(_ on: Bool) {
         if let o = owner { o.applyAbbreviation(on) } else { dropOnFailure(setAbbreviation(on)) }
+    }
+
+    func applySpaceBehavior(_ behavior: SpaceBehavior) {
+        if let o = owner { o.applySpaceBehavior(behavior) } else { dropOnFailure(setSpaceBehavior(behavior)) }
     }
 
     func applyVchewingPunctuation(_ on: Bool) {
@@ -1478,6 +1502,13 @@ public final class Shell {
         abbreviationStore.abbreviation = on
         defer { changed() }
         return engine?.setAbbreviation(on)
+    }
+
+    func setSpaceBehavior(_ behavior: SpaceBehavior) -> CoreResult? {
+        spaceBehavior = behavior
+        typingBehaviorStore.spaceBehavior = behavior.rawValue
+        defer { changed() }
+        return engine?.setSpaceBehavior(behavior)
     }
 
     func setVchewingPunctuation(_ on: Bool) -> CoreResult? {
@@ -1946,6 +1977,9 @@ public final class Shell {
         if case .failed(let c) = e.setCandidateForward(candidateForwardOn) {
             Log.shell.error("shanjie_engine_set_candidate_forward failed, code \(c)")
         }
+        if case .failed(let c) = e.setSpaceBehavior(spaceBehavior) {
+            Log.shell.error("shanjie_engine_set_space_behavior failed, code \(c)")
+        }
         if case .failed(let c) = e.setEnglishRawPreedit(englishRawPreeditOn) {
             Log.shell.error("shanjie_engine_set_english_raw_preedit failed, code \(c)")
         }
@@ -2259,9 +2293,11 @@ public final class Session {
             if shell.composing { finish(mode: 0) }
             return false
         }
-        // docs/spec/keys-and-composition.md §7.3: after claim/applyProfile/syncAscii (a profile change would stale the job), right before
-        // the Enter reaches the core, the shown composition catches up with the rerank that is running for it, within the limit.
-        if key.kind == KeyMap.enter { shell.waitForRerank(session: self) }
+        // docs/spec/keys-and-composition.md §7.3, §11.3: committing keys catch up with the running rerank, within the limit,
+        // after claim/applyProfile/syncAscii (a profile change would stale the job), right before the key reaches the core.
+        if key.kind == KeyMap.enter || (key.kind == KeyMap.space && shell.spaceBehavior == .commit && key.modifiers <= 1) {
+            shell.waitForRerank(session: self)
+        }
         return send(key)
     }
 
@@ -2484,6 +2520,14 @@ public final class Session {
     /// The menu's prediction switch: the snapshot is shown, if this session owns the composition.
     func applyPrediction(_ on: Bool) {
         switch shell.setPrediction(on) {
+        case .ok(let o)? where shell.owner === self: apply(o)
+        case .failed(let c)?: _ = fail(c)
+        default: break
+        }
+    }
+
+    func applySpaceBehavior(_ behavior: SpaceBehavior) {
+        switch shell.setSpaceBehavior(behavior) {
         case .ok(let o)? where shell.owner === self: apply(o)
         case .failed(let c)?: _ = fail(c)
         default: break

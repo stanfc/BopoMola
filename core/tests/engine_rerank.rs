@@ -182,6 +182,28 @@ fn apply_shows_the_models_choice() {
     assert!(e.key(k(KeyKind::Enter)).unwrap().commit == x.surfaces[x.pick], "Enter sends what is shown");
 }
 
+#[test]
+fn review_regression_space_commits_the_applied_rerank_without_another_decode() {
+    let model = rerank_model();
+    let syls = row(12);
+    let expected = expect(&model, &syls, "<s>", End::Eos, "");
+    assert!(expected.pick != 0, "premise: the toy model changes the displayed text");
+    for modifiers in [0, MOD_SHIFT] {
+        let mut e = engine_with(Some(&model));
+        e.set_space_behavior(1).unwrap();
+        type_syls(&mut e, &syls);
+        let shown = cycle(&mut e).expect("the rerank changes the display").preedit;
+        assert!(shown == expected.surfaces[expected.pick]);
+        let decodes = e.decodes();
+        let out = e.key(Key { kind: KeyKind::Space, ch: '\0', modifiers }).unwrap();
+        assert!(out.commit == format!("{shown} "), "Space must commit exactly the displayed rerank");
+        assert!(out.preedit.is_empty() && out.candidates.is_empty());
+        assert!(e.decodes() == decodes, "committing Space must not decode again");
+        assert!(e.take_rerank_job().is_none());
+        assert!(e.reset(ResetMode::Commit).commit.is_empty(), "the composition was committed only once");
+    }
+}
+
 /// docs/spec/semantic-rerank.md §6.2: a re-decode after the take makes the result stale — a deleted syllable, and settings that re-decode
 /// to the very same words (only the generation tells those apart) — and so does Enter (it sends the shown n-gram text).
 #[test]

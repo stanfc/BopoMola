@@ -416,6 +416,13 @@ struct SettingsPageForm: View {
                 }
             case .candidates:
                 Section("選字") {
+                    Picker("空白鍵行為", selection: Binding(get: { model.spaceBehavior }, set: { model.setSpaceBehavior($0) })) {
+                        Text("原有規則（中文選字）").tag(SpaceBehavior.original)
+                        Text("提交文字並插入空格").tag(SpaceBehavior.commit)
+                        Text("組字內插入空格（仍可選字）").tag(SpaceBehavior.compose)
+                    }
+                    Text("未完成音節仍先用空白確認一聲；游標在句中時保留組字以便編輯。選字可按 ↓，已開啟的候選窗沿用原有按鍵規則。")
+                        .font(.caption).foregroundStyle(.secondary)
                     Toggle(MenuEntry.Text.prediction, isOn: Binding(get: { model.prediction }, set: { model.setPrediction($0) }))
                     // docs/spec/prediction.md §9.4: right under 即時預測, greyed (setting kept) while it is off; not in the menu.
                     Toggle(MenuEntry.Text.browserFirstSyllable,

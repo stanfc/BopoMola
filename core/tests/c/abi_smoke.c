@@ -503,6 +503,17 @@ static int run_english(const char *dir) {
     start = 42;
     CHECK(1063, shanjie_engine_unfinished_span(e, &start, 0) == 1 && start == 0);
   }
+  o = &dummy;
+  CHECK(1055, shanjie_engine_set_space_behavior(0, 1, &o) == 1 && o == 0);
+  CHECK(1056, shanjie_engine_set_space_behavior(e, 1, 0) == 1);
+  o = &dummy;
+  CHECK(1057, shanjie_engine_set_space_behavior(e, 3, &o) == 2 && o == 0);
+  for (uint32_t behavior = 0; behavior <= 2; ++behavior) {
+    CHECK(1058, shanjie_engine_set_space_behavior(e, behavior, &o) == 0 && o != 0);
+    shanjie_output_free(o);
+  }
+  CHECK(1059, shanjie_engine_set_space_behavior(e, 0, &o) == 0 && o != 0);
+  shanjie_output_free(o);
   /* A revert through the C ABI: with English mixing on, `o k` (the same column) is the run `ok`, and Space makes the one token. */
   o = 0;
   CHECK(1021, shanjie_engine_set_english(e, 1, &o) == 0 && o != 0);

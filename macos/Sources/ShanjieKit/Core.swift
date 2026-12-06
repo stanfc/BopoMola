@@ -275,6 +275,11 @@ final class CoreEngine {
         return Self.take(shanjie_engine_set_tone3(handle, on ? 1 : 0, &out), out)
     }
 
+    func setSpaceBehavior(_ behavior: SpaceBehavior) -> CoreResult {
+        var out: UnsafeMutablePointer<ShanjieOutput>?
+        return Self.take(shanjie_engine_set_space_behavior(handle, behavior.code, &out), out)
+    }
+
     /// Reads the unfinished syllable's displayed range; raw keys remain one unit for the browser workaround.
     func unfinishedSpan() -> (start: Int, length: Int)? {
         var start: UInt32 = 0, length: UInt32 = 0

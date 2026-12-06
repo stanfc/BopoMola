@@ -25,6 +25,8 @@ final class TypingBehaviorShellTests: XCTestCase {
         c.session.activate()
         XCTAssertFalse(model.vchewingPunctuation)
         XCTAssertFalse(model.candidateForward)
+        XCTAssertEqual(model.spaceBehavior, .original)
+        XCTAssertNil(store.spaceBehavior)
         XCTAssertNil(store.vchewingPunctuation)
         XCTAssertNil(store.candidateForward)
         c.type("su3cl3")
@@ -56,6 +58,75 @@ final class TypingBehaviorShellTests: XCTestCase {
         let restarted = SettingsModel(shell: shell(store))
         XCTAssertTrue(restarted.vchewingPunctuation)
         XCTAssertFalse(restarted.candidateForward)
+    }
+
+    func testSpaceCommitAndEditableInsertionAreIndependentAndPersist() {
+        let store = MemoryTypingBehaviorStore(spaceBehavior: SpaceBehavior.commit.rawValue)
+        let s = shell(store), model = SettingsModel(shell: s), c = Controller(s)
+        c.session.activate()
+        c.type("su3")
+        c.press(Keys.space)
+        XCTAssertEqual(c.client.text, "你 ")
+        XCTAssertEqual(c.client.marked, "")
+        model.setSpaceBehavior(.compose)
+        c.type("su3")
+        c.press(Keys.space)
+        c.type("cl3")
+        c.press(Keys.space)
+        XCTAssertEqual(c.client.marked, "你 好 ")
+        XCTAssertEqual(c.client.text, "你 ", "editable spaces do not submit earlier text")
+        XCTAssertEqual(store.spaceBehavior, SpaceBehavior.compose.rawValue)
+        let restarted = SettingsModel(shell: shell(store))
+        XCTAssertEqual(restarted.spaceBehavior, .compose)
+        c.press(Keys.enter)
+        c.session.perform(.toggleAcgPack)
+        c.type("su3")
+        c.press(Keys.space)
+        XCTAssertEqual(c.client.marked, "你 ", "replacement engines receive the current Space preference")
+    }
+
+    func testSpaceSettingPreservesAnOpenCandidateWindowAndUnknownValuesUseOriginal() {
+        let store = MemoryTypingBehaviorStore(spaceBehavior: "unknown")
+        let s = shell(store), model = SettingsModel(shell: s), c = Controller(s)
+        c.session.activate()
+        XCTAssertEqual(model.spaceBehavior, .original)
+        c.type("su3")
+        c.press(Keys.space)
+        XCTAssertFalse(c.panel.items.isEmpty)
+        model.setSpaceBehavior(.commit)
+        XCTAssertEqual(c.client.text, "")
+        XCTAssertFalse(c.panel.items.isEmpty, "changing the preference does not choose a candidate")
+        c.press(Keys.esc)
+        c.press(Keys.space)
+        XCTAssertEqual(c.client.text, "你 ")
+        XCTAssertEqual(c.client.marked, "")
+    }
+
+    func testCommitSpaceStillConfirmsFirstToneBeforeSubmitting() {
+        let store = MemoryTypingBehaviorStore(spaceBehavior: SpaceBehavior.commit.rawValue)
+        let c = Controller(shell(store))
+        c.session.activate()
+        c.type("ai")
+        c.press(Keys.space)
+        XCTAssertEqual(c.client.marked, "摸")
+        XCTAssertEqual(c.client.text, "")
+        c.press(Keys.space)
+        XCTAssertEqual(c.client.text, "摸 ")
+        XCTAssertEqual(c.client.marked, "")
+    }
+
+    func testReviewCommitSpacePreservesTheAppliedNeuralRerank() {
+        let runner = HeldRerankRunner()
+        let store = MemoryTypingBehaviorStore(spaceBehavior: SpaceBehavior.commit.rawValue)
+        let c = Controller(shell(store, runner: runner), bundle: RerankTests.chatApp)
+        c.session.activate()
+        c.type(RerankRow.standardKeys)
+        XCTAssertEqual(c.client.marked, RerankRow.ngram)
+        runner.drain()
+        XCTAssertEqual(c.client.marked, RerankRow.reranked)
+        c.press(Keys.space)
+        XCTAssertEqual(c.client.text, RerankRow.reranked + " ", "Space sends the displayed neural result")
+        XCTAssertEqual(c.client.marked, "")
     }
 
     func testReviewRightSideSelectionRetainsUnfinishedReadingCandidates() {

@@ -121,6 +121,8 @@ The optional macOS “未完成音節顯示原始按鍵” setting (off by defau
 
 Two independent macOS options default to off: basic vChewing-style punctuation shortcuts and candidates to the right of the cursor. The punctuation option adds `Ctrl+,` for ， and `Ctrl+'` for 、; see the [key specification](docs/spec/keys-and-composition.md#11-可選的唯音標點與右側選字).
 
+The macOS Space preference can also commit text with a space, or insert an editable space within the composition. It defaults to the original rules. Space still confirms the first tone of an unfinished syllable; see the [key specification](docs/spec/keys-and-composition.md#113-空白鍵行為).
+
 ## Installation
 
 ### macOS
